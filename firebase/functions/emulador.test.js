@@ -58,7 +58,7 @@ async function main() {
 
   const entrada = {
     entradaId: 'entrada-idempotente', mercadoId: dono.uid, codigoBarras: '7896005801512',
-    nome: 'Café', categoria: 'Cafés', unidade: 'un', preco: 12.5,
+    nome: 'Café', categoria: 'Cafés', unidade: 'un', preco: 12.5, publicarNoCatalogo: true,
     lotes: [
       { quantidade: 2, destino: 'estoque', validade: '2028-01-10T00:00:00Z' },
       { quantidade: 4, destino: 'loja', validade: '2028-01-20T00:00:00Z' },
@@ -69,7 +69,22 @@ async function main() {
   await chamar(funcionario, 'confirmarEntrada', entrada, true);
   const caminho = 'mercados/' + dono.uid + '/produtos/' + confirmado.produtoId;
   const produto = await documento(dono, caminho);
-  assert.equal((await produto.json()).fields.quantidade.integerValue, '6');
+  const campos = (await produto.json()).fields;
+  assert.equal(campos.quantidade.integerValue, '6');
+  assert.equal(campos.preco.doubleValue, 12.5);
+  assert.equal((await documento(outroDono, caminho)).status, 403);
+  const outraEntrada = await chamar(outroDono, 'confirmarEntrada', {
+    ...entrada, mercadoId: outroDono.uid, preco: 15.9, nome: 'Café da segunda loja',
+  });
+  assert.equal(outraEntrada.produtoId, confirmado.produtoId);
+  const outroCaminho = 'mercados/' + outroDono.uid + '/produtos/' + outraEntrada.produtoId;
+  const outroProduto = await documento(outroDono, outroCaminho);
+  assert.equal((await outroProduto.json()).fields.preco.doubleValue, 15.9);
+  assert.equal((await documento(dono, outroCaminho)).status, 403);
+  const catalogo = await documento(outroDono, 'catalogo_produtos/07896005801512');
+  const catalogoCampos = (await catalogo.json()).fields;
+  assert.equal(catalogoCampos.nome.stringValue, 'CAFÉ');
+  assert.equal(catalogoCampos.preco, undefined);
   assert.equal((await documento(funcionario, caminho + '/lotes/entrada-idempotente_0')).status, 403);
   assert.equal((await documento(funcionario, caminho + '/lotes/entrada-idempotente_1')).status, 200);
   assert.equal((await documento(funcionario, 'users/' + funcionario.uid + '?updateMask.fieldPaths=cargo', {

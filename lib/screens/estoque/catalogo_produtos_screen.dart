@@ -3,16 +3,23 @@ import 'package:stokio/services/catalogo_local.dart';
 import 'package:stokio/services/sugestao_catalogo.dart';
 
 class CatalogoProdutosScreen extends StatefulWidget {
-  const CatalogoProdutosScreen({super.key, this.buscaInicial = ''});
+  const CatalogoProdutosScreen({
+    super.key,
+    this.buscaInicial = '',
+    this.incluirConfirmados = true,
+  });
 
   final String buscaInicial;
+  final bool incluirConfirmados;
 
   @override
   State<CatalogoProdutosScreen> createState() => _CatalogoProdutosScreenState();
 }
 
 class _CatalogoProdutosScreenState extends State<CatalogoProdutosScreen> {
-  late final _dados = CatalogoLocal.listar();
+  late final _dados = CatalogoLocal.listar(
+    incluirConfirmados: widget.incluirConfirmados,
+  );
   late final _busca = TextEditingController(text: widget.buscaInicial);
   String? _categoria;
 

@@ -49,8 +49,11 @@ class CatalogoLocal {
     );
   }
 
-  static Future<Map<String, ProdutoCatalogo>> listar() async {
+  static Future<Map<String, ProdutoCatalogo>> listar({
+    bool incluirConfirmados = true,
+  }) async {
     final base = await (_catalogo ??= _carregar());
+    if (!incluirConfirmados) return base;
     return {
       ...base,
       for (final item in _confirmados().entries)
@@ -62,10 +65,15 @@ class CatalogoLocal {
     };
   }
 
-  static Future<ProdutoCatalogo?> buscar(String codigo) async {
+  static Future<ProdutoCatalogo?> buscar(
+    String codigo, {
+    bool mercadoCompartilhado = false,
+  }) async {
     final valor = codigo.trim();
     if (!eGtin(valor)) return null;
-    final confirmados = _confirmados()[chaveCodigoProduto(valor)];
+    final confirmados = mercadoCompartilhado
+        ? null
+        : _confirmados()[chaveCodigoProduto(valor)];
     if (confirmados is List && confirmados.length == 2) {
       return (
         nome: (confirmados[0] as String).toUpperCase(),
@@ -76,6 +84,7 @@ class CatalogoLocal {
     final chave = chaveCodigoProduto(valor);
     final salvo = catalogo[chave];
     if (salvo != null ||
+        !mercadoCompartilhado ||
         !MercadoFirebase.ativo ||
         MercadoFirebase.auth.currentUser == null)
       return salvo;

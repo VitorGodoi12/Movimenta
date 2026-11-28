@@ -20,6 +20,13 @@ import 'package:stokio/theme/app_theme.dart';
 import 'package:stokio/widgets/campo_data.dart';
 import 'package:stokio/widgets/buscar_catalogo.dart';
 
+typedef ProdutoDoMercado = ({
+  String nome,
+  String categoria,
+  double preco,
+  String unidade,
+});
+
 /// Cadastro e edição de produto.
 /// Na edição a quantidade não aparece: ela muda por entradas, saídas e ajustes.
 class ProdutoFormScreen extends StatefulWidget {
@@ -27,6 +34,7 @@ class ProdutoFormScreen extends StatefulWidget {
     super.key,
     this.produto,
     this.confirmarMercado,
+    this.buscarProdutoMercado,
     this.codigoInicial,
     this.vincularProduto,
     this.lojaInicial = false,
@@ -34,6 +42,7 @@ class ProdutoFormScreen extends StatefulWidget {
 
   final bool lojaInicial;
   final Produto? produto;
+  final Future<ProdutoDoMercado?> Function(String)? buscarProdutoMercado;
   final Future<bool> Function(EntradaMercado)? confirmarMercado;
 
   /// Código lido pelo scanner para preencher o formulário.
@@ -60,6 +69,8 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
   String? _codigoConsultado;
   String? _nomeAutomatico;
   String? _categoriaAutomatica;
+  String? _precoAutomatico;
+  String? _unidadeAutomatica;
 
   @override
   void initState() {
@@ -73,7 +84,8 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
       OpenFoodFacts.disponivel &&
       !_editando &&
       eGtin(_codigo.text.trim()) &&
-      estoque.porCodigo(_codigo.text) == null;
+      (widget.confirmarMercado != null ||
+          estoque.porCodigo(_codigo.text) == null);
 
   void _preencherAutomaticamente(ProdutoCatalogo produto) {
     if (_nome.text.trim().isEmpty) {
@@ -100,6 +112,10 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
       if (_codigoConsultado != codigo) {
         if (_nome.text == _nomeAutomatico) _nome.clear();
         if (_categoria.text == _categoriaAutomatica) _categoria.clear();
+        if (_preco.text == _precoAutomatico) _preco.clear();
+        if (_unidade.text == _unidadeAutomatica) _unidade.text = 'un';
+        _precoAutomatico = null;
+        _unidadeAutomatica = null;
         _nomeAutomatico = null;
         _categoriaAutomatica = null;
         _codigoConsultado = codigo;
@@ -108,7 +124,9 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
       _mensagemConsulta = null;
       _marcaCatalogo = null;
       _fonteCatalogo = 'Catálogo local';
-      _buscandoCatalogo = buscarOnline;
+      _buscandoCatalogo =
+          buscarOnline ||
+          (codigo.isNotEmpty && widget.buscarProdutoMercado != null);
     });
 
     final existente = widget.confirmarMercado == null
@@ -133,10 +151,44 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
       });
       return;
     }
+    final buscarMercado = widget.buscarProdutoMercado;
+    if (buscarMercado != null && codigo.isNotEmpty) {
+      ProdutoDoMercado? proprio;
+      try {
+        proprio = await buscarMercado(codigo);
+      } on Exception catch (erro) {
+        debugPrint('Consulta ao estoque do mercado falhou: $erro');
+      }
+      if (!mounted || consulta != _consultaCatalogo) return;
+      final produto = proprio;
+      if (produto != null) {
+        setState(() {
+          _preencherAutomaticamente((
+            nome: produto.nome,
+            categoria: produto.categoria,
+          ));
+          if (_preco.text.trim().isEmpty) {
+            _precoAutomatico = _dinheiro(produto.preco);
+            _preco.text = _precoAutomatico!;
+          }
+          if (_unidade.text == 'un') {
+            _unidadeAutomatica = produto.unidade;
+            _unidade.text = produto.unidade;
+          }
+          _buscandoCatalogo = false;
+          _mensagemConsulta = 'Produto encontrado no seu mercado.';
+        });
+        return;
+      }
+      setState(() => _buscandoCatalogo = buscarOnline);
+    }
     if (!gtin) return;
     ProdutoCatalogo? local;
     try {
-      local = await CatalogoLocal.buscar(codigo);
+      local = await CatalogoLocal.buscar(
+        codigo,
+        mercadoCompartilhado: widget.confirmarMercado != null,
+      );
     } on Exception catch (erro) {
       debugPrint('Catálogo local indisponível: $erro');
     }
@@ -349,7 +401,10 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
     final produto = await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => CatalogoProdutosScreen(buscaInicial: busca),
+        builder: (_) => CatalogoProdutosScreen(
+          buscaInicial: busca,
+          incluirConfirmados: widget.confirmarMercado == null,
+        ),
       ),
     );
     if (!mounted || produto == null) return;
@@ -363,6 +418,15 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
             true)
       return;
     if (!mounted) return;
+    if (widget.buscarProdutoMercado != null) {
+      setState(() {
+        _codigo.text = novo.codigo;
+        _nome.clear();
+        _categoria.clear();
+      });
+      await _consultarCatalogo(novo.codigo, online: true);
+      return;
+    }
     ++_consultaCatalogo;
     setState(() {
       _codigo.text = novo.codigo;

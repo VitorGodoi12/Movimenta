@@ -29,6 +29,8 @@ O APK comum usa o modo local e preserva o armazenamento do aparelho. A ficha usa
 4. Verifique android/app/google-services.json e o plugin com.google.gms.google-services no módulo Android. Se o CLI não ajustar o Gradle, siga o assistente Console → Adicionar app Android → Adicionar SDK.
 5. Em **Authentication → Sign-in method**, habilite **E-mail/senha** e **Google** e informe o e-mail de suporte. Usuários de e-mail precisam confirmar a caixa postal antes de criar ou ingressar em um mercado.
 
+Ao concluir o cadastro como dono, o aplicativo cria um espaço privado para o mercado no Firestore. Cada mercado guarda seus produtos, preços e lotes. Ao ler um código em uma nova entrada, o Movimenta procura primeiro nesse espaço, depois no catálogo comum e na API. Se não encontrar, o dono pode completar o cadastro. Funcionários autorizados usam o espaço do mercado ao qual foram vinculados.
+
 ### SHA-1 para Google
 
 Na pasta android, no Windows, execute:

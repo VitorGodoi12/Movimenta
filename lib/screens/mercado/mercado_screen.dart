@@ -71,6 +71,23 @@ class _MercadoScreenState extends State<MercadoScreen> {
     if (mounted) setState(() {});
   }
 
+  Future<ProdutoDoMercado?> _buscarProduto(String codigo) async {
+    if (codigoDeProduto(codigo) != codigo) return null;
+    final documento = await _mercado
+        .collection('produtos')
+        .doc('cod_' + chaveCodigoProduto(codigo))
+        .get()
+        .timeout(const Duration(seconds: 4));
+    final dados = documento.data();
+    if (dados == null) return null;
+    return (
+      nome: dados['nome'] as String,
+      categoria: dados['categoria'] as String,
+      preco: (dados['preco'] as num).toDouble(),
+      unidade: dados['unidade'] as String,
+    );
+  }
+
   Future<void> _novaEntrada([String? codigo]) async {
     final entradaId = _mercado.collection('entradas').doc().id;
     String corredorId = '';
@@ -110,6 +127,7 @@ class _MercadoScreenState extends State<MercadoScreen> {
       MaterialPageRoute(
         builder: (_) => ProdutoFormScreen(
           codigoInicial: codigo,
+          buscarProdutoMercado: _buscarProduto,
           confirmarMercado: (entrada) => _fila.enviar({
             ...entrada.paraDados(),
             'entradaId': entradaId,
