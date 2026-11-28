@@ -1,3 +1,5 @@
+import 'package:flutter/services.dart';
+import 'package:stokio/models/cliente.dart';
 import 'package:stokio/widgets/cartao_painel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,6 +11,16 @@ import 'package:stokio/services/perfil_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  const canalInstalacao = MethodChannel('movimenta/instalacao');
+  setUp(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(canalInstalacao, (_) async => null);
+  });
+  tearDown(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(canalInstalacao, null);
+  });
   testWidgets('Cria o perfil local e abre o estoque', (tester) async {
     SharedPreferences.setMockInitialValues({});
     await Armazenamento.iniciar();
@@ -109,5 +121,27 @@ void main() {
     );
     expect(find.text('Cervejas'), findsWidgets);
     expect(find.text('Salgados e congelados'), findsWidgets);
+  });
+
+  testWidgets('Primeira entrada aparece com um perfil restaurado', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    await Armazenamento.iniciar();
+    await perfil.definirCliente(
+      const Cliente(nome: 'Vitor', estabelecimento: 'Mercado recuperado'),
+    );
+    await tester.pumpWidget(const StokioApp(primeiraEntrada: true));
+    await tester.pumpAndSettle();
+    expect(find.text('Mercado recuperado'), findsOneWidget);
+    expect(find.text('Aparência'), findsOneWidget);
+    expect(find.text('Restaurar backup copiado'), findsOneWidget);
+    expect(find.byType(TextFormField), findsNothing);
+    final continuar = find.text('Continuar para meu estoque');
+    await tester.ensureVisible(continuar);
+    await tester.tap(continuar);
+    await tester.pumpAndSettle();
+    expect(find.text('Olá, Vitor'), findsOneWidget);
+    expect(perfil.cliente?.estabelecimento, 'Mercado recuperado');
   });
 }

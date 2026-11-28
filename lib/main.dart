@@ -1,3 +1,4 @@
+import 'package:stokio/services/primeiro_acesso.dart';
 import 'package:stokio/services/mercado_firebase.dart';
 import 'package:stokio/theme/tema_preferencia.dart';
 import 'package:flutter/material.dart';
@@ -15,5 +16,6 @@ Future<void> main() async {
   await estoque.carregar();
   if (!MercadoFirebase.habilitado) Notificacoes.iniciar();
   await MercadoFirebase.iniciar();
-  runApp(const StokioApp());
+  final primeiraEntrada = await PrimeiroAcesso.precisaMostrar();
+  runApp(StokioApp(primeiraEntrada: primeiraEntrada));
 }

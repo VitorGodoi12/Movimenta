@@ -9,7 +9,8 @@ import 'package:stokio/theme/app_theme.dart';
 import 'package:stokio/theme/tema_preferencia.dart';
 
 class StokioApp extends StatelessWidget {
-  const StokioApp({super.key});
+  const StokioApp({super.key, this.primeiraEntrada = false});
+  final bool primeiraEntrada;
 
   @override
   Widget build(BuildContext context) {
@@ -31,7 +32,7 @@ class StokioApp extends StatelessWidget {
         home: _EntradaMovimenta(
           child: MercadoFirebase.habilitado
               ? const AcessoMercadoScreen()
-              : perfil.cliente == null
+              : primeiraEntrada || perfil.cliente == null
               ? const BoasVindasScreen()
               : const ShellScreen(),
         ),
