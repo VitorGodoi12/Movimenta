@@ -49,7 +49,7 @@ class HistoricoScreen extends StatelessWidget {
   }
 }
 
-enum _FiltroMov { todas, entradas, saidas, ajustes }
+enum _FiltroMov { todas, entradas, saidas, ajustes, transferencias }
 
 class _ListaMovimentacoes extends StatefulWidget {
   const _ListaMovimentacoes();
@@ -68,6 +68,7 @@ class _ListaMovimentacoesState extends State<_ListaMovimentacoes> {
     _FiltroMov.entradas => 'Entradas',
     _FiltroMov.saidas => 'Saídas',
     _FiltroMov.ajustes => 'Ajustes',
+    _FiltroMov.transferencias => 'Transferências',
   };
 
   bool _passa(Movimentacao m) => switch (_filtro) {
@@ -76,6 +77,7 @@ class _ListaMovimentacoesState extends State<_ListaMovimentacoes> {
       m.tipo == TipoMovimento.entrada || m.tipo == TipoMovimento.cadastro,
     _FiltroMov.saidas => m.tipo == TipoMovimento.saida,
     _FiltroMov.ajustes => m.tipo == TipoMovimento.ajuste,
+    _FiltroMov.transferencias => m.tipo == TipoMovimento.transferencia,
   };
 
   @override
@@ -157,7 +159,7 @@ class _ListaMovimentacoesState extends State<_ListaMovimentacoes> {
                   ? const EstadoVazio(
                       icone: Icons.history,
                       titulo: 'Nada registrado ainda',
-                      texto: 'Entradas, saídas, ajustes e cadastros aparecem aqui.',
+                      texto: 'Entradas, saídas e transferências aparecem aqui.',
                     )
                   : lista.isEmpty
                   ? const EstadoVazio(

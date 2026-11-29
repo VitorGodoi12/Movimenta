@@ -70,6 +70,7 @@ class ExportacaoService {
         'Motivo',
         'Variação',
         'Pagamento',
+        'Variação na loja',
       ]),
     ];
     for (final m in estoque.historico) {
@@ -78,6 +79,7 @@ class ExportacaoService {
         TipoMovimento.saida => 'Saída',
         TipoMovimento.ajuste => 'Ajuste',
         TipoMovimento.cadastro => 'Cadastro',
+        TipoMovimento.transferencia => 'Transferência',
       };
       linhas.add(
         _linha([
@@ -88,6 +90,7 @@ class ExportacaoService {
           m.motivo ?? '',
           m.delta,
           m.pagamento ?? '',
+          m.deltaLoja ?? '',
         ]),
       );
     }

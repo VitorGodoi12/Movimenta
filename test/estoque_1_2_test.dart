@@ -20,6 +20,33 @@ void main() {
     addTearDown(servico.dispose);
   });
 
+  test('Transfere nos dois sentidos sem alterar o total ou as validades', () {
+    final data = DateTime(2030, 1, 1);
+    final produto = Produto(
+      id: 'suco',
+      nome: 'Suco',
+      categoria: 'Bebidas',
+      quantidade: 12,
+      minimo: 2,
+      preco: 5,
+      validade: data,
+      saldoLoja: 2,
+    );
+    servico.adicionar(produto);
+    expect(servico.transferir('suco', 11, paraLoja: true), isNull);
+    final transferencia = servico.transferir('suco', 4, paraLoja: true)!;
+    expect((produto.saldoEstoque, produto.saldoLoja), (6, 6));
+    final registro = Movimentacao.fromJson(transferencia.toJson());
+    expect(registro.tipo, TipoMovimento.transferencia);
+    expect(registro.delta, 0);
+    expect(registro.deltaLoja, 4);
+    expect(registro.motivo, 'Estoque → Loja');
+    expect(servico.transferir('suco', 0, paraLoja: false), isNull);
+    expect(servico.transferir('suco', 3, paraLoja: false)!.deltaLoja, -3);
+    expect((produto.saldoEstoque, produto.saldoLoja), (9, 3));
+    expect(produto.lotes, {data: 12});
+  });
+
   test(
     'Converte caixas, preserva lotes e baixa o que vence primeiro',
     () async {

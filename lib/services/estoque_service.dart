@@ -504,6 +504,7 @@ class EstoqueService extends ChangeNotifier {
       case TipoMovimento.ajuste:
         delta = quantidade - atual;
       case TipoMovimento.cadastro:
+      case TipoMovimento.transferencia:
         return null;
     }
     if (quantidade < 0 || delta == 0) return null;
@@ -549,6 +550,29 @@ class EstoqueService extends ChangeNotifier {
     );
     if (mov != null) _mudou();
     return mov;
+  }
+
+  Movimentacao? transferir(
+    String produtoId,
+    int quantidade, {
+    required bool paraLoja,
+  }) {
+    final produto = _buscar(produtoId);
+    if (produto == null || quantidade <= 0) return null;
+    final disponivel = paraLoja ? produto.saldoEstoque : produto.saldoLoja;
+    if (quantidade > disponivel) return null;
+
+    final deltaLoja = paraLoja ? quantidade : -quantidade;
+    produto.distribuirSaldo(produto.saldoLoja + deltaLoja);
+    final movimento = _registrar(
+      produto,
+      TipoMovimento.transferencia,
+      0,
+      deltaLoja: deltaLoja,
+      motivo: paraLoja ? 'Estoque → Loja' : 'Loja → Estoque',
+    );
+    _mudou();
+    return movimento;
   }
 
   /// Registra várias saídas de uma vez (venda rápida).

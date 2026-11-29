@@ -12,6 +12,7 @@ import 'package:stokio/widgets/movimentacao_tile.dart';
 import 'package:stokio/widgets/movimentar_sheet.dart';
 import 'package:stokio/widgets/nivel_estoque.dart';
 import 'package:stokio/widgets/selo_situacao.dart';
+import 'package:flutter/services.dart';
 
 class ProdutoDetalheScreen extends StatelessWidget {
   const ProdutoDetalheScreen({super.key, required this.produto});
@@ -27,6 +28,103 @@ class ProdutoDetalheScreen extends StatelessWidget {
       return dias == 1 ? 'Vence amanhã' : 'Vence em $dias dias';
     }
     return null;
+  }
+
+  Future<void> _transferir(BuildContext context) async {
+    var paraLoja = produto.saldoEstoque > 0;
+    var quantidade = '';
+    final formulario = GlobalKey<FormState>();
+    final escolha = await showDialog<(int, bool)>(
+      context: context,
+      builder: (dialogo) => StatefulBuilder(
+        builder: (context, atualizar) {
+          final disponivel = paraLoja
+              ? produto.saldoEstoque
+              : produto.saldoLoja;
+          return AlertDialog(
+            title: const Text('Transferir produto'),
+            scrollable: true,
+            content: Form(
+              key: formulario,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  DropdownButtonFormField<bool>(
+                    initialValue: paraLoja,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Destino'),
+                    items: [
+                      if (produto.saldoEstoque > 0)
+                        const DropdownMenuItem(
+                          value: true,
+                          child: Text('Loja'),
+                        ),
+                      if (produto.saldoLoja > 0)
+                        const DropdownMenuItem(
+                          value: false,
+                          child: Text('Estoque'),
+                        ),
+                    ],
+                    onChanged: (valor) {
+                      if (valor != null) atualizar(() => paraLoja = valor);
+                    },
+                  ),
+                  const SizedBox(height: 14),
+                  TextFormField(
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    decoration: InputDecoration(
+                      labelText: 'Quantidade em ${produto.unidade}',
+                      helperText: 'Disponível na origem: $disponivel',
+                    ),
+                    onChanged: (valor) => quantidade = valor,
+                    validator: (valor) {
+                      final numero = int.tryParse(valor ?? '');
+                      if (numero == null || numero <= 0)
+                        return 'Informe uma quantidade maior que zero.';
+                      if (numero > disponivel)
+                        return 'O saldo da origem é de $disponivel.';
+                      return null;
+                    },
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogo),
+                child: const Text('Cancelar'),
+              ),
+              FilledButton(
+                onPressed: () {
+                  if (formulario.currentState!.validate()) {
+                    Navigator.pop(dialogo, (int.parse(quantidade), paraLoja));
+                  }
+                },
+                child: const Text('Transferir'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    if (!context.mounted || escolha == null) return;
+    final (valor, destinoLoja) = escolha;
+    final movimento = estoque.transferir(
+      produto.id,
+      valor,
+      paraLoja: destinoLoja,
+    );
+    final destino = destinoLoja ? 'a Loja' : 'o Estoque';
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          movimento == null
+              ? 'O saldo mudou. Confira a quantidade e tente novamente.'
+              : '$valor ${produto.unidade} para $destino.',
+        ),
+      ),
+    );
   }
 
   Future<void> _excluir(BuildContext context) async {
@@ -124,7 +222,7 @@ class ProdutoDetalheScreen extends StatelessWidget {
                           Padding(
                             padding: const EdgeInsets.only(bottom: 6),
                             child: Text(
-                              '${produto.unidade} em estoque',
+                              '${produto.unidade} no total',
                               style: t.bodyMedium,
                             ),
                           ),
@@ -172,6 +270,14 @@ class ProdutoDetalheScreen extends StatelessWidget {
                     ),
                   ),
                 ],
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: produto.quantidade > 0
+                    ? () => _transferir(context)
+                    : null,
+                icon: const Icon(Icons.swap_horiz),
+                label: const Text('Transferir entre Estoque e Loja'),
               ),
               Center(
                 child: TextButton.icon(

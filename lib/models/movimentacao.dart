@@ -1,4 +1,4 @@
-enum TipoMovimento { entrada, saida, ajuste, cadastro }
+enum TipoMovimento { entrada, saida, ajuste, cadastro, transferencia }
 
 class Motivos {
   Motivos._();

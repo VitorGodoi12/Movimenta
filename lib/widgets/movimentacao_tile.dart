@@ -16,13 +16,16 @@ class MovimentacaoTile extends StatelessWidget {
       TipoMovimento.entrada => (Icons.add, 'Entrada'),
       TipoMovimento.saida => (Icons.remove, 'Saída'),
       TipoMovimento.ajuste => (Icons.tune, 'Ajuste de contagem'),
+      TipoMovimento.transferencia => (Icons.swap_horiz, 'Transferência'),
       TipoMovimento.cadastro => (
         Icons.inventory_2_outlined,
         'Cadastro inicial',
       ),
     };
     final motivo = mov.motivo == null ? '' : ' (${mov.motivo})';
-    final valor = '${mov.delta > 0 ? '+' : ''}${mov.delta}';
+    final valor = mov.tipo == TipoMovimento.transferencia
+        ? '${mov.deltaLoja?.abs() ?? 0}'
+        : '${mov.delta > 0 ? '+' : ''}${mov.delta}';
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 12),
