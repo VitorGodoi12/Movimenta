@@ -18,8 +18,10 @@ class FotoCadastro {
 
   List<ValidadeLida> get validades {
     final resultado = <DateTime, ValidadeLida>{};
-    final completos = RegExp(r'\b(\d{1,2})([/.-])(\d{1,2})\2(\d{4}|\d{2})\b');
-    final meses = RegExp(r'\b(0?[1-9]|1[0-2])[/.-](20\d{2})\b');
+    final completos = RegExp(
+      r'\b(\d{1,2})\s*([/.-])\s*(\d{1,2})\s*\2\s*(\d{4}|\d{2})\b',
+    );
+    final meses = RegExp(r'\b(0?[1-9]|1[0-2])\s*[/.-]\s*(20\d{2})\b');
     final ocupados = completos.allMatches(texto).toList();
     for (final trecho in ocupados) {
       final dia = int.parse(trecho[1]!);
@@ -48,7 +50,7 @@ class FotoCadastro {
   List<PrecoLido> get precos {
     final resultado = <PrecoLido>[];
     final numeros = RegExp(
-      r'(R\$\s*)?\b(\d{1,3}(?:\.\d{3})+|\d+),(\d{2})\b',
+      r'(?:(R\s*\$\s*)\b(\d{1,3}(?:\.\d{3})+|\d+)\s*[,\.]\s*(\d{2})\b|\b(\d{1,3}(?:\.\d{3})+|\d+)\s*,\s*(\d{2})\b)',
       caseSensitive: false,
     );
     for (final linha in texto.split('\n')) {
@@ -64,7 +66,9 @@ class FotoCadastro {
                 RegExp(r'parcel|prestaç').hasMatch(linha.toLowerCase()))) {
           continue;
         }
-        final valor = double.tryParse(m[2]!.replaceAll('.', '') + '.' + m[3]!);
+        final inteiro = (m[2] ?? m[4]!).replaceAll('.', '');
+        final centavos = m[3] ?? m[5]!;
+        final valor = double.tryParse(inteiro + '.' + centavos);
         if (valor != null && valor.isFinite && valor <= 9999999) {
           final candidato = (valor: valor, trecho: linha.trim());
           if (!resultado.contains(candidato)) resultado.add(candidato);

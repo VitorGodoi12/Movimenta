@@ -8,17 +8,18 @@ class LeituraFoto {
   static final _camera = ImagePicker();
 
   static Future<FotoCadastro?> capturar(FinalidadeFoto finalidade) async {
+    final produto = finalidade == FinalidadeFoto.produto;
     final arquivo = await _camera.pickImage(
       source: ImageSource.camera,
       preferredCameraDevice: CameraDevice.rear,
-      maxWidth: 2048,
-      maxHeight: 2048,
-      imageQuality: 90,
+      maxWidth: produto ? 2048 : 3072,
+      maxHeight: produto ? 2048 : 3072,
+      imageQuality: 95,
     );
     if (arquivo == null) return null;
     final entrada = InputImage.fromFilePath(arquivo.path);
     final leitor = TextRecognizer(script: TextRecognitionScript.latin);
-    final scanner = finalidade == FinalidadeFoto.produto
+    final scanner = produto
         ? BarcodeScanner(
             formats: [
               BarcodeFormat.ean13,
@@ -26,22 +27,38 @@ class LeituraFoto {
               BarcodeFormat.upca,
               BarcodeFormat.upce,
               BarcodeFormat.itf,
+              BarcodeFormat.code128,
+              BarcodeFormat.code39,
               BarcodeFormat.qrCode,
               BarcodeFormat.dataMatrix,
             ],
           )
         : null;
     try {
-      final texto = (await leitor.processImage(entrada)).text;
-      final codigos = await scanner?.processImage(entrada) ?? [];
+      final codigos = <String, String>{};
+      if (scanner != null) {
+        try {
+          for (final leitura in await scanner.processImage(entrada)) {
+            final codigo = codigoDeProduto(leitura.rawValue);
+            if (codigo != null) {
+              codigos.putIfAbsent(chaveCodigoProduto(codigo), () => codigo);
+            }
+          }
+        } on Exception {
+          // A leitura do texto ainda pode identificar o produto.
+        }
+      }
+
+      var texto = '';
+      try {
+        texto = (await leitor.processImage(entrada)).text;
+      } on Exception {
+        if (codigos.isEmpty) rethrow;
+      }
       return FotoCadastro(
         imagem: await arquivo.readAsBytes(),
         texto: texto,
-        codigos: {
-          for (final codigo in codigos)
-            if (codigoDeProduto(codigo.rawValue) case final valor?)
-              if (eGtin(valor)) valor,
-        }.toList(),
+        codigos: codigos.values.toList(),
       );
     } finally {
       await leitor.close();

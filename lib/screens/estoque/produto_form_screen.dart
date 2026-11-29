@@ -514,11 +514,11 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
           if (embalagem == 'Fardo') _fardo.text = unidades.toString();
         }
       }
-      if (finalidade != FinalidadeFoto.preco && foto.validades.isNotEmpty) {
+      if (finalidade == FinalidadeFoto.validade && foto.validades.isNotEmpty) {
         final data = await _escolher(
           'Conferir validade sugerida',
           foto.validades,
-          (v) => v.rotulo,
+          (v) => formatarData(v.data) + ' · ' + v.rotulo,
         );
         if (mounted && data != null) {
           setState(() {
@@ -531,7 +531,7 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
         _aviso('Validade ilegível. Tire outra foto ou digite a data.');
       }
       if (!mounted) return;
-      if (finalidade != FinalidadeFoto.validade && foto.precos.isNotEmpty) {
+      if (finalidade == FinalidadeFoto.preco && foto.precos.isNotEmpty) {
         final preco = await _escolher(
           'Conferir preço de venda',
           foto.precos,

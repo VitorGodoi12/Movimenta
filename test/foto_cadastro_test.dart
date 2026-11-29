@@ -27,6 +27,17 @@ void main() {
     expect(resultado.precos.map((p) => p.valor), [12.99, 10.49]);
   });
 
+  test('Aceita espaços de OCR e ponto decimal com símbolo de moeda', () {
+    expect(
+      foto('VAL 29 / 02 / 2028').validades.single.data,
+      DateTime(2028, 2, 29),
+    );
+    expect(
+      foto('R \$ 1.234, 56\nR\$ 8.99\nPESO 1.50 L').precos.map((p) => p.valor),
+      [1234.56, 8.99],
+    );
+  });
+
   test('Lê unidades da embalagem sem interpretar a medida', () {
     expect(foto('6 GARRAFAS DE 2 L').unidadesPorVolume, 6);
     expect(foto('VOLUME 2 L').unidadesPorVolume, isNull);

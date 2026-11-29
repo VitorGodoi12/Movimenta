@@ -32,10 +32,22 @@ class FichaFotos extends StatelessWidget {
         icon: const Icon(Icons.qr_code_scanner),
         label: const Text('Bipar código de barras'),
       ),
-      for (final (tipo, rotulo) in const [
-        (FinalidadeFoto.produto, 'Fotografar produto, fardo ou caixa'),
-        (FinalidadeFoto.validade, 'Fotografar validade'),
-        (FinalidadeFoto.preco, 'Fotografar preço'),
+      for (final (tipo, rotulo, dica) in const [
+        (
+          FinalidadeFoto.produto,
+          'Fotografar produto',
+          'Enquadre o código ou o nome da embalagem.',
+        ),
+        (
+          FinalidadeFoto.validade,
+          'Fotografar validade',
+          'Aproxime a câmera da data e mantenha o foco.',
+        ),
+        (
+          FinalidadeFoto.preco,
+          'Fotografar preço',
+          'Enquadre um preço por vez, com os centavos visíveis.',
+        ),
       ])
         Padding(
           padding: const EdgeInsets.only(top: 8),
@@ -56,7 +68,7 @@ class FichaFotos extends StatelessWidget {
                   ),
             title: Text(rotulo),
             subtitle: fotos[tipo] == null
-                ? null
+                ? Text(dica)
                 : const Text('Toque para refazer'),
             trailing: const Icon(Icons.chevron_right),
           ),
