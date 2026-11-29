@@ -36,12 +36,12 @@ class FichaFotos extends StatelessWidget {
         (
           FinalidadeFoto.produto,
           'Fotografar produto',
-          'Enquadre o código ou o nome da embalagem.',
+          'Enquadre o código inteiro ou o nome da embalagem.',
         ),
         (
           FinalidadeFoto.validade,
           'Fotografar validade',
-          'Aproxime a câmera da data e mantenha o foco.',
+          'Enquadre “VAL” e a data. Toque no carimbo para ajustar o foco.',
         ),
         (
           FinalidadeFoto.preco,
@@ -61,6 +61,7 @@ class FichaFotos extends StatelessWidget {
                     borderRadius: BorderRadius.circular(8),
                     child: Image.memory(
                       fotos[tipo]!.imagem,
+                      cacheWidth: 156,
                       width: 52,
                       height: 52,
                       fit: BoxFit.cover,

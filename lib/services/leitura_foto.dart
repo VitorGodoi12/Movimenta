@@ -12,9 +12,9 @@ class LeituraFoto {
     final arquivo = await _camera.pickImage(
       source: ImageSource.camera,
       preferredCameraDevice: CameraDevice.rear,
-      maxWidth: produto ? 2048 : 3072,
-      maxHeight: produto ? 2048 : 3072,
-      imageQuality: 95,
+      maxWidth: 3072,
+      maxHeight: 3072,
+      imageQuality: 100,
     );
     if (arquivo == null) return null;
     final entrada = InputImage.fromFilePath(arquivo.path);
@@ -54,6 +54,29 @@ class LeituraFoto {
         texto = (await leitor.processImage(entrada)).text;
       } on Exception {
         if (codigos.isEmpty) rethrow;
+      }
+      if (produto && codigos.isEmpty) {
+        final candidatos = RegExp(
+          r'^\s*(?:EAN(?:-13)?\s*[:=]?\s*)?(\d(?:[ \t]*\d){7,13})\s*$',
+          caseSensitive: false,
+          multiLine: true,
+        );
+        for (final candidato in candidatos.allMatches(texto)) {
+          final codigo = candidato[1]!.replaceAll(RegExp(r'\s'), '');
+          if (!eGtin(codigo)) continue;
+          final digitos = codigo.split('').map(int.parse).toList();
+          var soma = 0;
+          for (
+            var i = digitos.length - 2, peso = 3;
+            i >= 0;
+            i--, peso = 4 - peso
+          ) {
+            soma += digitos[i] * peso;
+          }
+          if ((10 - soma % 10) % 10 == digitos.last) {
+            codigos.putIfAbsent(chaveCodigoProduto(codigo), () => codigo);
+          }
+        }
       }
       return FotoCadastro(
         imagem: await arquivo.readAsBytes(),

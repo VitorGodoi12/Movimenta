@@ -7,17 +7,30 @@ FotoCadastro foto(String texto) =>
     FotoCadastro(imagem: Uint8List(0), texto: texto, codigos: []);
 
 void main() {
-  test('Sugere a data mais recente e preserva mês e ano', () {
+  test('Prioriza VAL e exclui fabricação e datas sem rótulo', () {
     final resultado = foto('FAB 09.11.26 VAL 04/2028\n31/02/2028\n28/03/28');
-    expect(resultado.validades.first, (
+    expect(resultado.validades.single, (
       data: DateTime(2028, 4, 30),
-      rotulo: '04/2028',
+      rotulo: 'VAL 04/2028',
     ));
-    expect(resultado.validades.map((v) => v.data), [
-      DateTime(2028, 4, 30),
-      DateTime(2028, 3, 28),
-      DateTime(2026, 11, 9),
-    ]);
+  });
+
+  test('Vincula abreviações à data mesmo em outra linha', () {
+    expect(
+      foto('FAB. 09/11/26\nVAL.:\n08 12 26').validades.single.data,
+      DateTime(2026, 12, 8),
+    );
+    expect(foto('FAB 12/2026').validades, isEmpty);
+    expect(foto('VAL.: 04/28').validades.single.data, DateTime(2028, 4, 30));
+    expect(foto('28/03/28').validades.single.data, DateTime(2028, 3, 28));
+    expect(foto('VAL 31/02/2028').validades, isEmpty);
+  });
+
+  test('Lê preço inteiro rotulado e moeda separada pela linha do OCR', () {
+    expect(
+      foto('PREÇO: 15\nVALOR 8.90\nR \$\n10,49').precos.map((p) => p.valor),
+      [15, 8.90, 10.49],
+    );
   });
 
   test('Distingue preços de medidas e parcelas', () {

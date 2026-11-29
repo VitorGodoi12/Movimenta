@@ -389,13 +389,25 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
   Future<T?> _escolher<T>(
     String titulo,
     List<T> opcoes,
-    String Function(T) rotulo,
-  ) {
+    String Function(T) rotulo, {
+    FotoCadastro? foto,
+  }) {
     return showDialog<T>(
       context: context,
       builder: (dialogo) => SimpleDialog(
         title: Text(titulo),
         children: [
+          if (foto != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: Image.memory(
+                foto.imagem,
+                height: 148,
+                cacheWidth: 720,
+                fit: BoxFit.contain,
+                semanticLabel: 'Foto para conferir a leitura',
+              ),
+            ),
           for (final opcao in opcoes)
             SimpleDialogOption(
               onPressed: () => Navigator.pop(dialogo, opcao),
@@ -492,6 +504,7 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
             'Código lido na foto',
             foto.codigos,
             (c) => c,
+            foto: foto,
           );
           if (!mounted || codigo == null) return;
           if (!await _confirmarTrocaCodigo(codigo) || !mounted) return;
@@ -519,6 +532,7 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
           'Conferir validade sugerida',
           foto.validades,
           (v) => formatarData(v.data) + ' · ' + v.rotulo,
+          foto: foto,
         );
         if (mounted && data != null) {
           setState(() {
@@ -536,6 +550,7 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
           'Conferir preço de venda',
           foto.precos,
           (p) => formatarPreco(p.valor) + ' · ' + p.trecho,
+          foto: foto,
         );
         if (mounted && preco != null)
           setState(() => _preco.text = _dinheiro(preco.valor));
