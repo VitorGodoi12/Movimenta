@@ -7,6 +7,8 @@
 
     <application
         android:label="Movimenta"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/sem_backup_automatico"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <receiver android:name=".AlertaEstoqueReceiver" android:exported="false">

@@ -61,11 +61,10 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
   bool _buscandoCatalogo = false;
   String _fonteCatalogo = 'Catálogo local';
   int _consultaCatalogo = 0;
-  final _fotos = <FinalidadeFoto, FotoCadastro>{};
+  FotoCadastro? _fotoPreco;
   bool _lendoFoto = false;
   bool _salvandoFicha = false;
   bool _publicarCatalogo = false;
-  String? _validadeLida;
   String? _codigoConsultado;
   String? _nomeAutomatico;
   String? _categoriaAutomatica;
@@ -491,76 +490,31 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
     });
   }
 
-  Future<void> _fotografar(FinalidadeFoto finalidade) async {
+  Future<void> _fotografarPreco() async {
     if (_lendoFoto) return;
     setState(() => _lendoFoto = true);
     try {
-      final foto = await LeituraFoto.capturar(finalidade);
+      final foto = await LeituraFoto.capturarPreco();
       if (!mounted || foto == null) return;
-      setState(() => _fotos[finalidade] = foto);
-      if (finalidade == FinalidadeFoto.produto) {
-        if (foto.codigos.isNotEmpty) {
-          final codigo = await _escolher(
-            'Código lido na foto',
-            foto.codigos,
-            (c) => c,
-            foto: foto,
-          );
-          if (!mounted || codigo == null) return;
-          if (!await _confirmarTrocaCodigo(codigo) || !mounted) return;
-          _codigo.text = codigo;
-          await _consultarCatalogo(codigo, online: true);
-        } else if (foto.consulta.isNotEmpty) {
-          await _abrirCatalogo(foto.consulta);
-        } else {
-          _aviso('Produto ilegível. Fotografe outra face ou digite o código.');
-        }
-        if (mounted && foto.unidadesPorVolume != null) {
-          final unidades = foto.unidadesPorVolume!;
-          final embalagem = await _escolher(
-            'A foto sugere $unidades unidades por embalagem',
-            ['Caixa', 'Fardo'],
-            (valor) => valor,
-          );
-          if (!mounted) return;
-          if (embalagem == 'Caixa') _caixa.text = unidades.toString();
-          if (embalagem == 'Fardo') _fardo.text = unidades.toString();
-        }
-      }
-      if (finalidade == FinalidadeFoto.validade && foto.validades.isNotEmpty) {
-        final data = await _escolher(
-          'Conferir validade sugerida',
-          foto.validades,
-          (v) => formatarData(v.data) + ' · ' + v.rotulo,
-          foto: foto,
-        );
-        if (mounted && data != null) {
-          setState(() {
-            _validadeInicial = data.data;
-            _validadeLida = data.rotulo;
-            _semValidade = false;
-          });
-        }
-      } else if (finalidade == FinalidadeFoto.validade) {
-        _aviso('Validade ilegível. Tire outra foto ou digite a data.');
-      }
-      if (!mounted) return;
-      if (finalidade == FinalidadeFoto.preco && foto.precos.isNotEmpty) {
-        final preco = await _escolher(
-          'Conferir preço de venda',
-          foto.precos,
-          (p) => formatarPreco(p.valor) + ' · ' + p.trecho,
-          foto: foto,
-        );
-        if (mounted && preco != null)
-          setState(() => _preco.text = _dinheiro(preco.valor));
-      } else if (finalidade == FinalidadeFoto.preco) {
+      setState(() => _fotoPreco = foto);
+      final precos = foto.precos;
+      if (precos.isEmpty) {
         _aviso('Preço ilegível. Tire outra foto ou digite o valor.');
+        return;
+      }
+      final preco = await _escolher(
+        'Conferir preço de venda',
+        precos,
+        (p) => formatarPreco(p.valor) + ' · ' + p.trecho,
+        foto: foto,
+      );
+      if (mounted && preco != null) {
+        setState(() => _preco.text = _dinheiro(preco.valor));
       }
     } on Exception {
       if (mounted)
         _aviso(
-          'Não foi possível analisar a foto. Confira a permissão da câmera ou digite os dados.',
+          'Não foi possível ler o preço. Tente outra foto ou digite o valor.',
         );
     } finally {
       if (mounted) setState(() => _lendoFoto = false);
@@ -813,9 +767,9 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
             children: [
               secao(Icons.document_scanner_outlined, 'Preencher ficha', [
                 FichaFotos(
-                  fotos: _fotos,
+                  fotoPreco: _fotoPreco,
                   ocupado: _lendoFoto,
-                  capturar: _fotografar,
+                  capturarPreco: _fotografarPreco,
                   catalogo: _abrirCatalogo,
                   bipar: _escanear,
                 ),
@@ -1138,8 +1092,6 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
                 const SizedBox(height: 12),
               ]),
               secao(Icons.event_outlined, 'Lotes e validades', [
-                if (_validadeLida != null)
-                  Text('Impressão conferida: ' + _validadeLida!),
                 if (!_editando) ...[
                   CheckboxListTile(
                     contentPadding: EdgeInsets.zero,
@@ -1154,7 +1106,6 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
                       valor: _validadeInicial,
                       aoMudar: (data) => setState(() {
                         _validadeInicial = data;
-                        _validadeLida = null;
                       }),
                     ),
                 ],

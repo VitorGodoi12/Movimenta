@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:stokio/models/cliente.dart';
 import 'package:stokio/widgets/cartao_painel.dart';
 import 'package:flutter/material.dart';
@@ -12,15 +11,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  const canalInstalacao = MethodChannel('movimenta/instalacao');
-  setUp(() {
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(canalInstalacao, (_) async => null);
-  });
-  tearDown(() {
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(canalInstalacao, null);
-  });
   testWidgets('Cria o perfil local e abre o estoque', (tester) async {
     SharedPreferences.setMockInitialValues({});
     await Armazenamento.iniciar();
@@ -28,15 +18,18 @@ void main() {
     await tester.pumpWidget(const StokioApp());
     await tester.pumpAndSettle();
 
+    expect(find.text('Entrar'), findsOneWidget);
+    await tester.tap(find.text('Cadastrar'));
+    await tester.pumpAndSettle();
     final campos = find.byType(TextFormField);
     await tester.enterText(campos.at(0), 'Vitor');
     await tester.enterText(campos.at(1), 'Loja Teste');
-    final comecar = find.text('Começar a usar');
+    final comecar = find.text('Criar perfil');
     await tester.ensureVisible(comecar);
     await tester.tap(comecar);
     await tester.pumpAndSettle();
 
-    expect(find.text('Começar a usar'), findsNothing);
+    expect(find.text('Criar perfil'), findsNothing);
     Size painel(String titulo) => tester.getSize(
       find.ancestor(of: find.text(titulo), matching: find.byType(CartaoPainel)),
     );
@@ -72,6 +65,9 @@ void main() {
     expect(find.widgetWithText(AppBar, 'Loja'), findsOneWidget);
     await tester.tap(find.text('Cadastrar'));
     await tester.pumpAndSettle();
+    expect(find.text('Fotografar preço'), findsOneWidget);
+    expect(find.text('Fotografar validade'), findsNothing);
+    expect(find.text('Fotografar produto'), findsNothing);
     expect(
       tester
           .widget<SegmentedButton<bool>>(find.byType(SegmentedButton<bool>))
@@ -131,17 +127,24 @@ void main() {
     await perfil.definirCliente(
       const Cliente(nome: 'Vitor', estabelecimento: 'Mercado recuperado'),
     );
-    await tester.pumpWidget(const StokioApp(primeiraEntrada: true));
+    await tester.pumpWidget(const StokioApp());
     await tester.pumpAndSettle();
     expect(find.text('Mercado recuperado'), findsOneWidget);
-    expect(find.text('Aparência'), findsOneWidget);
+    expect(find.text('Cadastrar'), findsOneWidget);
+    expect(find.text('Olá, Vitor'), findsNothing);
     expect(find.text('Restaurar backup copiado'), findsOneWidget);
     expect(find.byType(TextFormField), findsNothing);
-    final continuar = find.text('Continuar para meu estoque');
+    final continuar = find.text('Entrar');
     await tester.ensureVisible(continuar);
     await tester.tap(continuar);
     await tester.pumpAndSettle();
     expect(find.text('Olá, Vitor'), findsOneWidget);
     expect(perfil.cliente?.estabelecimento, 'Mercado recuperado');
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(const StokioApp());
+    await tester.pumpAndSettle();
+    expect(find.text('Entrar'), findsOneWidget);
+    expect(find.text('Olá, Vitor'), findsNothing);
   });
 }

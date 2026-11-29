@@ -4,16 +4,16 @@ import 'package:stokio/models/foto_cadastro.dart';
 class FichaFotos extends StatelessWidget {
   const FichaFotos({
     super.key,
-    required this.fotos,
+    required this.fotoPreco,
     required this.ocupado,
-    required this.capturar,
+    required this.capturarPreco,
     required this.catalogo,
     required this.bipar,
   });
 
-  final Map<FinalidadeFoto, FotoCadastro> fotos;
+  final FotoCadastro? fotoPreco;
   final bool ocupado;
-  final ValueChanged<FinalidadeFoto> capturar;
+  final VoidCallback capturarPreco;
   final VoidCallback catalogo;
   final VoidCallback bipar;
 
@@ -32,48 +32,31 @@ class FichaFotos extends StatelessWidget {
         icon: const Icon(Icons.qr_code_scanner),
         label: const Text('Bipar código de barras'),
       ),
-      for (final (tipo, rotulo, dica) in const [
-        (
-          FinalidadeFoto.produto,
-          'Fotografar produto',
-          'Enquadre o código inteiro ou o nome da embalagem.',
+      const SizedBox(height: 8),
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        enabled: !ocupado,
+        onTap: ocupado ? null : capturarPreco,
+        leading: fotoPreco == null
+            ? const Icon(Icons.camera_alt_outlined)
+            : ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: Image.memory(
+                  fotoPreco!.imagem,
+                  cacheWidth: 156,
+                  width: 52,
+                  height: 52,
+                  fit: BoxFit.cover,
+                ),
+              ),
+        title: const Text('Fotografar preço'),
+        subtitle: Text(
+          fotoPreco == null
+              ? 'Enquadre um preço com os centavos visíveis.'
+              : 'Toque para refazer',
         ),
-        (
-          FinalidadeFoto.validade,
-          'Fotografar validade',
-          'Enquadre “VAL” e a data. Toque no carimbo para ajustar o foco.',
-        ),
-        (
-          FinalidadeFoto.preco,
-          'Fotografar preço',
-          'Enquadre um preço por vez, com os centavos visíveis.',
-        ),
-      ])
-        Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: ListTile(
-            contentPadding: EdgeInsets.zero,
-            enabled: !ocupado,
-            onTap: ocupado ? null : () => capturar(tipo),
-            leading: fotos[tipo] == null
-                ? const Icon(Icons.camera_alt_outlined)
-                : ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: Image.memory(
-                      fotos[tipo]!.imagem,
-                      cacheWidth: 156,
-                      width: 52,
-                      height: 52,
-                      fit: BoxFit.cover,
-                    ),
-                  ),
-            title: Text(rotulo),
-            subtitle: fotos[tipo] == null
-                ? Text(dica)
-                : const Text('Toque para refazer'),
-            trailing: const Icon(Icons.chevron_right),
-          ),
-        ),
+        trailing: const Icon(Icons.chevron_right),
+      ),
       if (ocupado)
         const LinearProgressIndicator(semanticsLabel: 'Analisando foto'),
     ],

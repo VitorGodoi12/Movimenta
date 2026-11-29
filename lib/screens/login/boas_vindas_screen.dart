@@ -1,7 +1,5 @@
 import 'package:flutter/services.dart';
 import 'package:stokio/services/backup_service.dart';
-import 'package:stokio/services/primeiro_acesso.dart';
-import 'package:stokio/theme/tema_preferencia.dart';
 import 'package:stokio/widgets/dialogos.dart';
 import 'package:stokio/widgets/painel_acesso.dart';
 import 'package:flutter/material.dart';
@@ -10,7 +8,7 @@ import 'package:stokio/screens/shell_screen.dart';
 import 'package:stokio/services/perfil_service.dart';
 import 'package:stokio/theme/app_theme.dart';
 
-/// Primeira entrada do modo local.
+/// Acesso ao perfil armazenado neste aparelho.
 
 class BoasVindasScreen extends StatefulWidget {
   const BoasVindasScreen({super.key});
@@ -37,10 +35,20 @@ class _BoasVindasScreenState extends State<BoasVindasScreen> {
       (v == null || v.trim().isEmpty) ? 'Preencha este campo.' : null;
 
   bool _ocupado = false;
+  bool _cadastro = false;
 
   Future<void> _comecar() async {
     if (_ocupado) return;
-    if (perfil.cliente == null && !_chave.currentState!.validate()) return;
+    if (perfil.cliente == null) {
+      if (!_cadastro) {
+        avisar(
+          context,
+          'Ainda não há um perfil neste aparelho. Toque em Cadastrar.',
+        );
+        return;
+      }
+      if (!_chave.currentState!.validate()) return;
+    }
     setState(() => _ocupado = true);
     try {
       if (perfil.cliente == null) {
@@ -52,7 +60,6 @@ class _BoasVindasScreenState extends State<BoasVindasScreen> {
           ),
         );
       }
-      await PrimeiroAcesso.concluir();
       if (!mounted) return;
       Navigator.pushReplacement<void, void>(
         context,
@@ -88,8 +95,13 @@ class _BoasVindasScreenState extends State<BoasVindasScreen> {
       );
       if (!ok || !mounted) return;
       await BackupService.importar(texto);
-      if (mounted)
-        avisar(context, 'Backup restaurado. Confira seu perfil e continue.');
+      if (mounted) {
+        setState(() => _cadastro = false);
+        avisar(
+          context,
+          'Backup restaurado. Toque em Entrar para abrir seu estoque.',
+        );
+      }
     } catch (_) {
       if (mounted)
         avisar(
@@ -103,48 +115,41 @@ class _BoasVindasScreenState extends State<BoasVindasScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final cliente = perfil.cliente;
     final t = Theme.of(context).textTheme;
     return PainelAcesso(
-      titulo: 'Bem-vindo ao Movimenta',
-      descricao: 'Configure o acesso ou continue com os dados deste aparelho.',
+      titulo: _cadastro ? 'Seu primeiro acesso' : 'Bem-vindo ao Movimenta',
+      descricao: _cadastro
+          ? 'Crie o perfil do seu estabelecimento.'
+          : 'Acesse seu estoque ou cadastre seu estabelecimento.',
       child: Form(
         key: _chave,
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (perfil.cliente == null) ...[
-              Text(
-                'Vamos configurar o básico',
-                style: t.titleLarge?.copyWith(fontWeight: FontWeight.w800),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Seus dados ficam salvos neste aparelho.',
-                style: t.bodyMedium?.copyWith(
-                  color: context.cores.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 20),
+            if (_cadastro) ...[
               TextFormField(
                 controller: _nome,
                 textCapitalization: TextCapitalization.words,
+                textInputAction: TextInputAction.next,
                 decoration: const InputDecoration(
                   labelText: 'Seu nome',
                   prefixIcon: Icon(Icons.person_outline),
                 ),
                 validator: _obrigatorio,
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 12),
               TextFormField(
                 controller: _estabelecimento,
                 textCapitalization: TextCapitalization.words,
+                textInputAction: TextInputAction.next,
                 decoration: const InputDecoration(
                   labelText: 'Nome do estabelecimento',
                   prefixIcon: Icon(Icons.storefront_outlined),
                 ),
                 validator: _obrigatorio,
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 12),
               TextFormField(
                 controller: _email,
                 keyboardType: TextInputType.emailAddress,
@@ -153,58 +158,61 @@ class _BoasVindasScreenState extends State<BoasVindasScreen> {
                   prefixIcon: Icon(Icons.mail_outline),
                 ),
               ),
-            ] else
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.storefront_outlined),
-                title: Text(perfil.cliente!.estabelecimento),
-                subtitle: Text('Perfil de ' + perfil.cliente!.nomeExibicao),
+              const SizedBox(height: 20),
+              FilledButton(
+                onPressed: _ocupado ? null : _comecar,
+                child: const Text('Criar perfil'),
               ),
-            const SizedBox(height: 16),
-            ValueListenableBuilder(
-              valueListenable: TemaPreferencia.modo,
-              builder: (context, modo, _) => DropdownButtonFormField<ThemeMode>(
-                initialValue: modo,
-                isExpanded: true,
-                decoration: const InputDecoration(
-                  labelText: 'Aparência',
-                  prefixIcon: Icon(Icons.contrast),
-                ),
-                items: const [
-                  DropdownMenuItem(
-                    value: ThemeMode.system,
-                    child: Text('Seguir o aparelho'),
-                  ),
-                  DropdownMenuItem(
-                    value: ThemeMode.light,
-                    child: Text('Claro'),
-                  ),
-                  DropdownMenuItem(
-                    value: ThemeMode.dark,
-                    child: Text('Escuro'),
-                  ),
-                ],
-                onChanged: _ocupado
+              TextButton(
+                onPressed: _ocupado
                     ? null
-                    : (novo) {
-                        if (novo != null) TemaPreferencia.definir(novo);
+                    : () => setState(() => _cadastro = false),
+                child: const Text('Voltar para Entrar'),
+              ),
+            ] else ...[
+              Text(
+                cliente?.estabelecimento ?? 'Acesso neste aparelho',
+                style: t.titleLarge,
+              ),
+              const SizedBox(height: 6),
+              Text(
+                cliente == null
+                    ? 'Cadastre um perfil para começar.'
+                    : 'Perfil de ${cliente.nomeExibicao}',
+                style: t.bodyMedium?.copyWith(
+                  color: context.cores.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 20),
+              FilledButton.icon(
+                onPressed: _ocupado ? null : _comecar,
+                icon: const Icon(Icons.login),
+                label: const Text('Entrar'),
+              ),
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                onPressed: _ocupado
+                    ? null
+                    : () {
+                        if (cliente == null) {
+                          setState(() => _cadastro = true);
+                        } else {
+                          avisar(
+                            context,
+                            'Já há um perfil neste aparelho. Entre para editá-lo pelo menu do perfil.',
+                          );
+                        }
                       },
+                icon: const Icon(Icons.person_add_outlined),
+                label: const Text('Cadastrar'),
               ),
-            ),
-            const SizedBox(height: 20),
-            FilledButton(
-              onPressed: _ocupado ? null : _comecar,
-              child: Text(
-                perfil.cliente == null
-                    ? 'Começar a usar'
-                    : 'Continuar para meu estoque',
+              const SizedBox(height: 8),
+              TextButton.icon(
+                onPressed: _ocupado ? null : _restaurar,
+                icon: const Icon(Icons.settings_backup_restore),
+                label: const Text('Restaurar backup copiado'),
               ),
-            ),
-            TextButton.icon(
-              onPressed: _ocupado ? null : _restaurar,
-              icon: const Icon(Icons.settings_backup_restore),
-              label: const Text('Restaurar backup copiado'),
-            ),
+            ],
           ],
         ),
       ),

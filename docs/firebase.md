@@ -10,7 +10,7 @@ Com Java 21 configurado no JAVA_HOME, execute na raiz:
     flutter test
     flutter build apk --release
 
-O APK comum usa o modo local e preserva o armazenamento do aparelho. A ficha usa os códigos do catálogo embarcado, a consulta online e o OCR do ML Kit no Android. A captura usa a câmera traseira do sistema. O leitor ao vivo oferece enquadramento e lanterna.
+O APK comum usa o modo local e preserva o armazenamento do aparelho. A ficha usa os códigos do catálogo embarcado, a consulta online e a leitura de preços por foto no Android. A captura usa a câmera traseira do sistema. O leitor ao vivo oferece enquadramento e lanterna.
 
 ## Vincular o Firebase
 
@@ -82,6 +82,6 @@ O Android Emulator acessa o host por 10.0.2.2. Use MOVIMENTA_FIREBASE_HOST se pr
 
 1. Faça um backup da instalação anterior. Instale o APK atualizado sobre ela e confira códigos, quantidades, validades e os locais Loja e Estoque. O modo compartilhado mantém seus dados anteriores separados, em **Estoque deste aparelho**, acessível ao dono. Nenhuma migração automática envia dados locais à nuvem.
 2. Teste e-mail/senha, recuperação e Google. Crie um mercado, copie o convite, solicite acesso em outra conta e aprove em **Minha Equipe**. Confira que a conta só vê seu mercado.
-3. Em **Nova entrada**, use o catálogo, bipe ou fotografe a embalagem. Converta dois fardos com seis unidades em doze unidades. Confira se o código corresponde à unidade ou à caixa.
-4. Fotografe a validade e uma etiqueta com preço normal e de atacado. Escolha os valores, confirme uma entrada e confira os lotes. Repita com outra validade e confirme que o lote anterior permanece.
+3. Em **Nova entrada**, use o catálogo ou bipe o código da embalagem. Converta dois fardos com seis unidades em doze unidades. Confira se o código corresponde à unidade ou à caixa.
+4. Digite a validade e fotografe uma etiqueta com preço normal e de atacado. Escolha os valores, confirme uma entrada e confira os lotes. Repita com outra validade e confirme que o lote anterior permanece.
 5. No Android, autorize a câmera para o leitor e a captura. Teste sem rede: confira a indicação de entrada pendente, reconecte e toque em Sincronizar. A reapresentação do mesmo identificador não incrementa o estoque duas vezes.

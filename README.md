@@ -1,6 +1,6 @@
 # Movimenta
 
-Aplicativo Flutter para pequenos negócios acompanharem produtos, preços, validades e movimentações. O APK disponível no GitHub Releases guarda o estoque no aparelho.
+Aplicativo Flutter para pequenos negócios acompanharem produtos, preços, validades e movimentações. O APK disponível no GitHub Releases guarda o estoque no aparelho. Ao abrir, toque em **Entrar** para abrir o perfil local ou em **Cadastrar** para criar o primeiro perfil. Se precisar recuperar os dados após reinstalar, use **Restaurar backup copiado** na tela de entrada.
 
 ## Usar no dia a dia
 

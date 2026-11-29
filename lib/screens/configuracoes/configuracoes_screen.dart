@@ -298,7 +298,7 @@ class _ConfiguracoesScreenState extends State<ConfiguracoesScreen> {
           ),
           const SizedBox(height: 24),
           Text(
-            'Movimenta 1.9.6',
+            'Movimenta 1.9.7',
             style: t.bodySmall?.copyWith(color: context.cores.onSurfaceVariant),
           ),
         ],

@@ -1,6 +1,3 @@
-import 'package:stokio/models/foto_cadastro.dart';
-import 'package:stokio/services/leitura_foto.dart';
-
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -458,20 +455,6 @@ class _EditarValidadeState extends State<_EditarValidade> {
             valor: _data,
             aoMudar: (valor) => _data = valor,
           ),
-          TextButton.icon(
-            onPressed: () async {
-              final escolha = await _escolherDaFoto(
-                context,
-                FinalidadeFoto.validade,
-                (foto) => foto.validades,
-                (data) => data.rotulo,
-              );
-              if (escolha != null && mounted)
-                setState(() => _data = escolha.data);
-            },
-            icon: const Icon(Icons.camera_alt_outlined),
-            label: const Text('Fotografar validade'),
-          ),
         ],
       ),
     ),
@@ -489,54 +472,6 @@ class _EditarValidadeState extends State<_EditarValidade> {
       ),
     ],
   );
-}
-
-Future<T?> _escolherDaFoto<T>(
-  BuildContext context,
-  FinalidadeFoto finalidade,
-  List<T> Function(FotoCadastro) extrair,
-  String Function(T) rotulo,
-) async {
-  try {
-    final foto = await LeituraFoto.capturar(finalidade);
-    if (!context.mounted || foto == null) return null;
-    final valores = extrair(foto);
-    if (valores.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Foto ilegível. Tente novamente ou digite o valor.'),
-        ),
-      );
-      return null;
-    }
-    return await showDialog<T>(
-      context: context,
-      builder: (dialogo) => SimpleDialog(
-        title: const Text('Conferir leitura'),
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: Image.memory(foto.imagem, height: 100),
-          ),
-          for (final valor in valores)
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(dialogo, valor),
-              child: Text(rotulo(valor)),
-            ),
-          SimpleDialogOption(
-            onPressed: () => Navigator.pop(dialogo),
-            child: const Text('Manter valor anterior'),
-          ),
-        ],
-      ),
-    );
-  } catch (_) {
-    if (context.mounted)
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Não foi possível usar a câmera.')),
-      );
-    return null;
-  }
 }
 
 class _EditarValor extends StatefulWidget {

@@ -14,8 +14,6 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
-import java.io.File
-import java.io.IOException
 
 class MainActivity : FlutterActivity() {
     private var fotoPendente: MethodChannel.Result? = null
@@ -24,21 +22,6 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         AlertasEstoque.criarCanal(this)
-        val primeiraEntrada = File(noBackupFilesDir, "entrada-concluida")
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "movimenta/instalacao").setMethodCallHandler { call, result ->
-            when (call.method) {
-                "primeiraEntrada" -> result.success(!primeiraEntrada.isFile)
-                "concluir" -> {
-                    try {
-                        primeiraEntrada.createNewFile()
-                        result.success(null)
-                    } catch (_: IOException) {
-                        result.error("instalacao", "Não foi possível registrar a primeira entrada.", null)
-                    }
-                }
-                else -> result.notImplemented()
-            }
-        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "movimenta/perfil").setMethodCallHandler { call, result ->
             if (call.method != "escolherFoto") {
                 result.notImplemented()
