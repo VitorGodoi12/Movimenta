@@ -6,6 +6,7 @@ import 'package:stokio/screens/scanner/scanner_screen.dart';
 import 'package:stokio/services/estoque_service.dart';
 import 'package:stokio/theme/app_theme.dart';
 import 'package:stokio/widgets/campo_data.dart';
+import 'package:stokio/widgets/seletor_produto.dart';
 
 /// Folha para registrar entrada, saída ou ajuste de contagem.
 /// Se [produto] for informado, ele já vem escolhido.
@@ -76,19 +77,29 @@ class _MovimentarSheetState extends State<_MovimentarSheet> {
     super.dispose();
   }
 
+  Future<void> _buscarProduto() async {
+    final produto = await selecionarProduto(context, estoque.produtos);
+    if (!mounted || produto == null) return;
+    _selecionar(produto);
+  }
+
+  void _selecionar(Produto produto) {
+    setState(() {
+      _produto = produto;
+      _embalagem = 'un';
+      _erro = null;
+    });
+  }
+
   Future<void> _escanear() async {
     final codigo = await lerCodigo(context);
     if (codigo == null || !mounted) return;
     final p = estoque.porCodigo(codigo);
-    setState(() {
-      if (p != null) {
-        _produto = p;
-        _embalagem = 'un';
-        _erro = null;
-      } else {
-        _erro = 'O código $codigo não está cadastrado.';
-      }
-    });
+    if (p != null) {
+      _selecionar(p);
+    } else {
+      setState(() => _erro = 'O código $codigo não está cadastrado.');
+    }
   }
 
   void _confirmar() {
@@ -222,25 +233,10 @@ class _MovimentarSheetState extends State<_MovimentarSheet> {
               Row(
                 children: [
                   Expanded(
-                    child: DropdownButtonFormField<Produto>(
-                      value: _produto,
-                      isExpanded: true,
-                      decoration: const InputDecoration(labelText: 'Produto'),
-                      items: [
-                        for (final p in estoque.produtos)
-                          DropdownMenuItem(
-                            value: p,
-                            child: Text(
-                              p.nome,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                      ],
-                      onChanged: (p) => setState(() {
-                        _produto = p;
-                        _embalagem = 'un';
-                        _erro = null;
-                      }),
+                    child: OutlinedButton.icon(
+                      onPressed: _buscarProduto,
+                      icon: const Icon(Icons.search),
+                      label: Text(_produto?.nome ?? 'Buscar produto'),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -259,7 +255,7 @@ class _MovimentarSheetState extends State<_MovimentarSheet> {
             if (_produto != null) ...[
               const SizedBox(height: 6),
               Text(
-                'No sistema agora: ${_produto!.quantidade} ${_produto!.unidade}',
+                'Estoque: ${_produto!.saldoEstoque} · Loja: ${_produto!.saldoLoja} ${_produto!.unidade}',
                 style: t.bodySmall?.copyWith(
                   color: context.cores.onSurfaceVariant,
                 ),

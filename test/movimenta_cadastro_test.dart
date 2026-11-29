@@ -23,6 +23,16 @@ void main() {
     await tester.enterText(find.byType(TextFormField), '25022027');
     expect(find.text('25/02/2027'), findsOneWidget);
     expect(data, DateTime(2027, 2, 25));
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(
+        text: '24/02/2027',
+        selection: TextSelection.collapsed(offset: 2),
+      ),
+    );
+    await tester.pump();
+    final campo = tester.widget<EditableText>(find.byType(EditableText));
+    expect(campo.controller.selection.baseOffset, 2);
+    expect(data, DateTime(2027, 2, 24));
     await tester.enterText(find.byType(TextFormField), '31022027');
     expect(data, isNull);
   });

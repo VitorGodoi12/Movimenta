@@ -70,6 +70,8 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
   String? _nomeAutomatico;
   String? _categoriaAutomatica;
   String? _precoAutomatico;
+  String? _custoAutomatico;
+  String? _minimoAutomatico;
   String? _unidadeAutomatica;
 
   @override
@@ -114,7 +116,11 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
         if (_categoria.text == _categoriaAutomatica) _categoria.clear();
         if (_preco.text == _precoAutomatico) _preco.clear();
         if (_unidade.text == _unidadeAutomatica) _unidade.text = 'un';
+        if (_custo.text == _custoAutomatico) _custo.clear();
+        if (_minimo.text == _minimoAutomatico) _minimo.clear();
         _precoAutomatico = null;
+        _custoAutomatico = null;
+        _minimoAutomatico = null;
         _unidadeAutomatica = null;
         _nomeAutomatico = null;
         _categoriaAutomatica = null;
@@ -138,12 +144,19 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
           nome: existente.nome,
           categoria: existente.categoria,
         ));
-        if (_preco.text.trim().isEmpty)
-          _preco.text = _dinheiro(existente.preco);
-        if (_custo.text.trim().isEmpty)
-          _custo.text = _dinheiro(existente.custo);
-        if (_minimo.text.trim().isEmpty)
-          _minimo.text = existente.minimo.toString();
+        if (_preco.text.trim().isEmpty) {
+          _precoAutomatico = _dinheiro(existente.preco);
+          _preco.text = _precoAutomatico!;
+        }
+        if (_custo.text.trim().isEmpty) {
+          _custoAutomatico = _dinheiro(existente.custo);
+          _custo.text = _custoAutomatico!;
+        }
+        if (_minimo.text.trim().isEmpty) {
+          _minimoAutomatico = existente.minimo.toString();
+          _minimo.text = _minimoAutomatico!;
+        }
+        _unidadeAutomatica = existente.unidade;
         _unidade.text = existente.unidade;
         _buscandoCatalogo = false;
         _mensagemConsulta =
@@ -418,7 +431,7 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
             true)
       return;
     if (!mounted) return;
-    if (widget.buscarProdutoMercado != null) {
+    if (!_editando) {
       setState(() {
         _codigo.text = novo.codigo;
         _nome.clear();

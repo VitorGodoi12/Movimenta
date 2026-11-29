@@ -75,9 +75,31 @@ class _CampoDataState extends State<CampoData> {
             digitos.substring(2, digitos.length.clamp(2, 4)),
           if (digitos.length > 4) digitos.substring(4),
         ].join('/');
+        int posicao(int offset) {
+          if (offset < 0) return texto.length;
+          final prefixo = depois.text.substring(0, offset);
+          final antesDoCursor = prefixo.replaceAll(RegExp(r'\D'), '').length;
+          if (antesDoCursor == 0) return 0;
+          var vistos = 0;
+          for (var i = 0; i < texto.length; i++) {
+            if (texto[i] == '/') continue;
+            if (++vistos == antesDoCursor) {
+              final aposBarra =
+                  prefixo.endsWith('/') &&
+                  i + 1 < texto.length &&
+                  texto[i + 1] == '/';
+              return i + (aposBarra ? 2 : 1);
+            }
+          }
+          return texto.length;
+        }
+
         return TextEditingValue(
           text: texto,
-          selection: TextSelection.collapsed(offset: texto.length),
+          selection: TextSelection(
+            baseOffset: posicao(depois.selection.baseOffset),
+            extentOffset: posicao(depois.selection.extentOffset),
+          ),
         );
       }),
     ],

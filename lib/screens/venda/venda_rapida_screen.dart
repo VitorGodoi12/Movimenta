@@ -3,6 +3,7 @@ import 'package:stokio/utils/codigo_produto.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:stokio/widgets/seletor_produto.dart';
 import 'package:stokio/models/produto.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:stokio/screens/scanner/scanner_screen.dart';
@@ -120,12 +121,11 @@ class _VendaRapidaScreenState extends State<VendaRapidaScreen> {
 
   Future<void> _buscar() async {
     if (_camera) _escanear();
-    final p = await showModalBottomSheet<Produto>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      backgroundColor: context.cores.surface,
-      builder: (_) => const _SeletorProduto(),
+    final p = await selecionarProduto(
+      context,
+      estoque.produtos.where((p) => p.quantidade > 0),
+      titulo: 'Adicionar à venda',
+      mostrarPreco: true,
     );
     if (p == null || !mounted) return;
     final (ok, msg) = _adicionar(p);
@@ -430,91 +430,6 @@ class _VendaRapidaScreenState extends State<VendaRapidaScreen> {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _SeletorProduto extends StatefulWidget {
-  const _SeletorProduto();
-
-  @override
-  State<_SeletorProduto> createState() => _SeletorProdutoState();
-}
-
-class _SeletorProdutoState extends State<_SeletorProduto> {
-  String _busca = '';
-
-  @override
-  Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
-    final b = _busca.trim().toLowerCase();
-    final lista =
-        estoque.produtos
-            .where(
-              (p) =>
-                  p.quantidade > 0 &&
-                  (b.isEmpty ||
-                      p.nome.toLowerCase().contains(b) ||
-                      p.categoria.toLowerCase().contains(b) ||
-                      (p.codigoBarras ?? '').contains(b)),
-            )
-            .toList()
-          ..sort(
-            (a, c) => a.nome.toLowerCase().compareTo(c.nome.toLowerCase()),
-          );
-    final teclado = MediaQuery.of(context).viewInsets.bottom;
-
-    return Padding(
-      padding: EdgeInsets.only(bottom: teclado),
-      child: SizedBox(
-        height: MediaQuery.of(context).size.height * 0.7,
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-              child: TextField(
-                autofocus: true,
-                onChanged: (v) => setState(() => _busca = v),
-                decoration: const InputDecoration(
-                  hintText: 'Nome ou código de barras',
-                  prefixIcon: Icon(Icons.search),
-                ),
-              ),
-            ),
-            Expanded(
-              child: lista.isEmpty
-                  ? const EstadoVazio(
-                      icone: Icons.search_off,
-                      titulo: 'Nada encontrado',
-                      texto: 'Só aparecem produtos com estoque.',
-                    )
-                  : ListView.builder(
-                      itemCount: lista.length,
-                      itemBuilder: (context, i) {
-                        final p = lista[i];
-                        return ListTile(
-                          title: Text(
-                            p.nome,
-                            style: const TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                          subtitle: Text(
-                            '${p.quantidade} ${p.unidade} em estoque',
-                            style: t.bodySmall,
-                          ),
-                          trailing: Text(
-                            formatarPreco(p.preco),
-                            style: t.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          onTap: () => Navigator.pop(context, p),
-                        );
-                      },
-                    ),
-            ),
-          ],
-        ),
       ),
     );
   }

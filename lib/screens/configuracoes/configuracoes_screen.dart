@@ -191,8 +191,9 @@ class _ConfiguracoesScreenState extends State<ConfiguracoesScreen> {
               'Ativar alertas sonoros',
               () async {
                 if (await Notificacoes.ativar()) {
-                  if (mounted)
+                  if (context.mounted) {
                     avisar(context, 'Alertas disponíveis neste aparelho.');
+                  }
                 } else {
                   await Notificacoes.abrirConfiguracoes();
                 }
@@ -200,7 +201,7 @@ class _ConfiguracoesScreenState extends State<ConfiguracoesScreen> {
               detalhe: 'Estoque baixo, itens zerados e vencimentos do estoque local.',
             ),
             opcao(Icons.volume_up_outlined, 'Testar notificação', () async {
-              if (!await Notificacoes.testar() && mounted) {
+              if (!await Notificacoes.testar() && context.mounted) {
                 avisar(context, 'Ative as notificações para receber o teste.');
               }
             }),
@@ -297,7 +298,7 @@ class _ConfiguracoesScreenState extends State<ConfiguracoesScreen> {
           ),
           const SizedBox(height: 24),
           Text(
-            'Movimenta 1.9.3',
+            'Movimenta 1.9.4',
             style: t.bodySmall?.copyWith(color: context.cores.onSurfaceVariant),
           ),
         ],

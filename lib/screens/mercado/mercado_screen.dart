@@ -509,7 +509,7 @@ Future<T?> _escolherDaFoto<T>(
       );
       return null;
     }
-    return showDialog<T>(
+    return await showDialog<T>(
       context: context,
       builder: (dialogo) => SimpleDialog(
         title: const Text('Conferir leitura'),
