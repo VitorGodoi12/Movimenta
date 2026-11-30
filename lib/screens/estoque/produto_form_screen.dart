@@ -1,3 +1,4 @@
+import 'package:stokio/widgets/resumo_destaque.dart';
 import 'package:stokio/services/mercado_firebase.dart';
 import 'package:stokio/screens/estoque/produto_detalhe_screen.dart';
 import 'package:stokio/widgets/seletor_produto.dart';
@@ -650,7 +651,17 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
       builder: (dialogo) => AlertDialog(
         title: const Text('Conferir ditado'),
         scrollable: true,
-        content: Text(campos.join('\n')),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Transcrição'),
+            const SizedBox(height: 6),
+            SelectableText(transcricao!),
+            const SizedBox(height: 16),
+            Text(campos.join('\n')),
+          ],
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogo, false),
@@ -780,15 +791,21 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
         builder: (dialogo) => AlertDialog(
           title: const Text('Confirmar ajuste de saldo'),
           scrollable: true,
-          content: Text(
-            [
-              ...ajustes,
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ResumoDestaque(
+                rotulo: 'Ajuste de contagem',
+                valor: ajustes.first,
+              ),
+              for (final ajuste in ajustes.skip(1)) Text(ajuste),
               if (retiradas.isNotEmpty) ...[
-                '',
-                'Posições reduzidas:',
-                ...retiradas,
+                const SizedBox(height: 12),
+                const Text('Posições reduzidas'),
+                Text(retiradas.join('\n')),
               ],
-            ].join('\n'),
+            ],
           ),
           actions: [
             TextButton(

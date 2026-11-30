@@ -18,6 +18,26 @@ class FilaEntradasMercado {
           .cast<Map<String, dynamic>>();
 
   int get pendentes => _entradas.length;
+  DateTime? get ultimaSincronizacao =>
+      DateTime.tryParse(Armazenamento.ler('${_chave}_ultima') ?? '');
+
+  List<({String nome, int quantidade})> get resumo => [
+    for (final entrada in _entradas)
+      (
+        nome: entrada['nome'] as String? ?? 'Produto',
+        quantidade: (entrada['lotes'] as List? ?? []).fold<int>(
+          0,
+          (soma, lote) => soma + (lote['quantidade'] as int),
+        ),
+      ),
+  ];
+
+  Future<void> _marcarSincronizacao() async {
+    await Armazenamento.gravar(
+      '${_chave}_ultima',
+      DateTime.now().toIso8601String(),
+    );
+  }
 
   Future<bool> enviar(Map<String, dynamic> entrada) async {
     if (MercadoFirebase.auth.currentUser?.uid != uid)
@@ -27,6 +47,7 @@ class FilaEntradasMercado {
         'confirmarEntrada',
         entrada,
       ).timeout(const Duration(seconds: 12));
+      await _marcarSincronizacao();
       return true;
     } on FirebaseException catch (erro) {
       if (!const {
@@ -64,6 +85,7 @@ class FilaEntradasMercado {
             .toList();
         if (!await Armazenamento.gravar(_chave, jsonEncode(atual)))
           throw StateError('Falha ao atualizar a fila.');
+        await _marcarSincronizacao();
       }
     } finally {
       _sincronizando = false;

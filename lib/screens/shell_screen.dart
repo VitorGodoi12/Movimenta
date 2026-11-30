@@ -1,3 +1,4 @@
+import 'package:stokio/widgets/navegacao_movimenta.dart';
 import 'package:stokio/screens/estoque/importar_estoque_screen.dart';
 import 'package:stokio/screens/scanner/fluxo_scanner.dart';
 import 'package:flutter/material.dart';
@@ -64,82 +65,12 @@ class _ShellScreenState extends State<ShellScreen> {
             const _MaisScreen(),
           ],
         ),
-        bottomNavigationBar: SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(24),
-              child: NavigationBar(
-                backgroundColor: context.cores.surface,
-                indicatorColor: context.cores.primaryContainer,
-                height: 74,
-                selectedIndex: _indice,
-                onDestinationSelected: (indice) {
-                  if (indice == 2) {
-                    escanearEAbrir(context, lojaInicial: _indice == 3);
-                  } else {
-                    _ir(indice);
-                  }
-                },
-                destinations: const [
-                  NavigationDestination(
-                    icon: Icon(Icons.home_outlined),
-                    selectedIcon: Icon(Icons.home),
-                    label: 'Início',
-                  ),
-                  NavigationDestination(
-                    icon: Icon(Icons.inventory_2_outlined),
-                    selectedIcon: Icon(Icons.inventory_2),
-                    label: 'Estoque',
-                  ),
-                  NavigationDestination(
-                    icon: _AtalhoLeitor(),
-                    selectedIcon: _AtalhoLeitor(),
-                    label: 'Leitor',
-                  ),
-                  NavigationDestination(
-                    icon: Icon(Icons.storefront_outlined),
-                    selectedIcon: Icon(Icons.storefront),
-                    label: 'Loja',
-                  ),
-                  NavigationDestination(
-                    icon: Icon(Icons.grid_view_rounded),
-                    label: 'Mais',
-                  ),
-                ],
-              ),
-            ),
-          ),
+        bottomNavigationBar: NavegacaoMovimenta(
+          indice: _indice,
+          selecionar: _ir,
+          ler: () => escanearEAbrir(context, lojaInicial: _indice == 3),
         ),
       ),
-    );
-  }
-}
-
-class _AtalhoLeitor extends StatelessWidget {
-  const _AtalhoLeitor();
-
-  @override
-  Widget build(BuildContext context) {
-    final cor = Theme.of(context).brightness == Brightness.dark
-        ? AppCores.roxoAcaoEscuro
-        : AppCores.roxoAcao;
-    return Container(
-      width: 45,
-      height: 45,
-      decoration: BoxDecoration(
-        color: cor,
-        shape: BoxShape.circle,
-        boxShadow: [
-          BoxShadow(
-            color: cor.withValues(alpha: 0.32),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
-      child: const Icon(Icons.qr_code_scanner, color: Colors.white, size: 21),
     );
   }
 }

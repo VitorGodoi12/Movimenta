@@ -156,6 +156,19 @@ class MercadoSpark {
         'adicionadoPor': atual?['adicionadoPor'] ?? uid,
         'atualizadoEm': _agora,
       });
+      final locais = <(String, String)>{};
+      for (final lote in lotes) {
+        if (lote['local'] case final String local when local.isNotEmpty) {
+          locais.add((lote['destino'] as String, local));
+        }
+      }
+      for (final (destino, local) in locais) {
+        final chave = '${destino}_${Uri.encodeComponent(local)}';
+        tx.set(mercado.collection('localizacoes').doc(chave), {
+          'nome': local,
+          'destino': destino,
+        });
+      }
       for (final (i, lote) in lotes.indexed) {
         final data = DateTime.tryParse(lote['validade'] as String? ?? '');
         tx.set(produto.collection('lotes').doc('${entradaId}_$i'), {

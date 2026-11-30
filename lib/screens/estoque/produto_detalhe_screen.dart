@@ -1,3 +1,5 @@
+import 'package:stokio/models/posicao_produto.dart';
+import 'package:stokio/widgets/resumo_destaque.dart';
 import 'package:flutter/material.dart';
 import 'package:stokio/models/movimentacao.dart';
 import 'package:stokio/models/produto.dart';
@@ -33,14 +35,20 @@ class ProdutoDetalheScreen extends StatelessWidget {
   Future<void> _transferir(BuildContext context) async {
     var paraLoja = produto.saldoEstoque > 0;
     var quantidade = '';
+    PosicaoProduto? origem;
+    String? localDestino;
     final formulario = GlobalKey<FormState>();
-    final escolha = await showDialog<(int, bool)>(
+    final escolha = await showDialog<(int, bool, PosicaoProduto?, String?)>(
       context: context,
       builder: (dialogo) => StatefulBuilder(
         builder: (context, atualizar) {
-          final disponivel = paraLoja
-              ? produto.saldoEstoque
-              : produto.saldoLoja;
+          final disponivel =
+              origem?.quantidade ??
+              (paraLoja ? produto.saldoEstoque : produto.saldoLoja);
+          final posicoes = produto.posicoes
+              ?.where((p) => p.loja != paraLoja)
+              .toList();
+          final tags = estoque.tagsDe(paraLoja).toList()..sort();
           return AlertDialog(
             title: const Text('Transferir produto'),
             scrollable: true,
@@ -66,9 +74,58 @@ class ProdutoDetalheScreen extends StatelessWidget {
                         ),
                     ],
                     onChanged: (valor) {
-                      if (valor != null) atualizar(() => paraLoja = valor);
+                      if (valor != null)
+                        atualizar(() {
+                          paraLoja = valor;
+                          origem = null;
+                          localDestino = null;
+                        });
                     },
                   ),
+                  if (posicoes != null) ...[
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<PosicaoProduto>(
+                      key: ValueKey(('origem', paraLoja)),
+                      initialValue: origem,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Localização e lote de origem',
+                      ),
+                      items: [
+                        const DropdownMenuItem(
+                          value: null,
+                          child: Text('Primeiro a vencer'),
+                        ),
+                        for (final p in posicoes)
+                          DropdownMenuItem(
+                            value: p,
+                            child: Text(
+                              '${p.local ?? 'Sem localização'} · ${p.validade == null ? 'Sem validade' : formatarData(p.validade!)} · ${p.quantidade}',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                      ],
+                      onChanged: (v) => atualizar(() => origem = v),
+                    ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      key: ValueKey(('destino', paraLoja)),
+                      initialValue: localDestino,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Localização de destino',
+                      ),
+                      items: [
+                        const DropdownMenuItem(
+                          value: null,
+                          child: Text('Sem localização'),
+                        ),
+                        for (final tag in tags)
+                          DropdownMenuItem(value: tag, child: Text(tag)),
+                      ],
+                      onChanged: (v) => atualizar(() => localDestino = v),
+                    ),
+                  ],
                   const SizedBox(height: 14),
                   TextFormField(
                     keyboardType: TextInputType.number,
@@ -98,7 +155,12 @@ class ProdutoDetalheScreen extends StatelessWidget {
               FilledButton(
                 onPressed: () {
                   if (formulario.currentState!.validate()) {
-                    Navigator.pop(dialogo, (int.parse(quantidade), paraLoja));
+                    Navigator.pop(dialogo, (
+                      int.parse(quantidade),
+                      paraLoja,
+                      origem,
+                      localDestino,
+                    ));
                   }
                 },
                 child: const Text('Transferir'),
@@ -109,11 +171,13 @@ class ProdutoDetalheScreen extends StatelessWidget {
       ),
     );
     if (!context.mounted || escolha == null) return;
-    final (valor, destinoLoja) = escolha;
+    final (valor, destinoLoja, posicao, local) = escolha;
     final movimento = estoque.transferir(
       produto.id,
       valor,
       paraLoja: destinoLoja,
+      origem: posicao,
+      localDestino: local,
     );
     final destino = destinoLoja ? 'a Loja' : 'o Estoque';
     ScaffoldMessenger.of(context).showSnackBar(
@@ -198,9 +262,11 @@ class ProdutoDetalheScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 12),
-              Text(
-                'Loja: ${produto.saldoLoja} ${produto.unidade} · Estoque: ${produto.saldoEstoque} ${produto.unidade}',
-                style: t.titleMedium,
+              ResumoDestaque(
+                rotulo: 'Saldos por destino',
+                valor:
+                    'Loja ${produto.saldoLoja} · Estoque ${produto.saldoEstoque}',
+                detalhe: '${produto.quantidade} ${produto.unidade} no total',
               ),
               const SizedBox(height: 20),
               Aparecer(

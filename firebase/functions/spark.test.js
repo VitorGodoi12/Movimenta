@@ -80,6 +80,11 @@ async function principal() {
   await gravar(dono, 200, escrever(produto, ficha, {hora:'atualizadoEm'}),
     escrever(lote, posicao, {hora:'atualizadoEm'}),
     escrever(mercado + '/entradas/entrada', {produtoId:'suco',uid:dono.uid}, {hora:'criadoEm'}));
+  const local = mercado + '/localizacoes/loja_Geladeira';
+  await gravar(funcionario, 403, escrever(local, {nome:'Geladeira',destino:'loja'}));
+  await gravar(dono, 200, escrever(local, {nome:'Geladeira',destino:'loja'}));
+  await gravar(dono, 200, escrever(local, {nome:'Geladeira',destino:'loja'}));
+  await chamar(outro, '/' + local, 403);
   assert.equal((await chamar(funcionario, '/' + produto, 200)).fields.quantidade.integerValue,'4');
   await chamar(outro, '/' + produto, 403);
   await gravar(funcionario, 403, escrever(lote, {quantidade: 99}, {parcial:true,hora:'atualizadoEm'}));

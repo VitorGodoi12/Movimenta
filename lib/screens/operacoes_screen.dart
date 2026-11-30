@@ -1,3 +1,4 @@
+import 'package:stokio/widgets/resumo_destaque.dart';
 import 'package:stokio/widgets/cartao_painel.dart';
 import 'package:stokio/theme/app_theme.dart';
 
@@ -260,13 +261,14 @@ class _CalculadoraState extends State<_Calculadora> {
           onChanged: (texto) => setState(() => _preco = _numero(texto)),
         ),
         const SizedBox(height: 20),
-        Text(
-          _quantidade == 0
-              ? 'Informe a quantidade'
+        ResumoDestaque(
+          rotulo: _unitario ? 'Preço por unidade' : 'Valor total',
+          valor: _quantidade == 0
+              ? '—'
               : formatarPreco(
                   _unitario ? _preco / _quantidade : _preco * _quantidade,
                 ),
-          style: Theme.of(context).textTheme.headlineSmall,
+          detalhe: _quantidade == 0 ? 'Informe a quantidade' : null,
         ),
       ],
     ),

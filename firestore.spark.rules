@@ -79,6 +79,15 @@ service cloud.firestore {
         conviteValido(request.resource.data.codigoConvite) &&
         getAfter(/databases/$(database)/documents/users/$(mercado)).data.cargo == 'dono' &&
         getAfter(/databases/$(database)/documents/convites/$(request.resource.data.codigoConvite)).data.mercadoId == mercado;
+      match /localizacoes/{local} {
+        allow read: if administra(mercado);
+        allow create: if administra(mercado) &&
+          request.resource.data.keys().hasOnly(['nome', 'destino']) &&
+          valido(request.resource.data.nome, 48) &&
+          request.resource.data.destino in ['loja', 'estoque'];
+        allow update: if administra(mercado) && request.resource.data == resource.data;
+        allow delete: if false;
+      }
       match /entradas/{entrada} {
         allow get: if verificado() && administra(mercado);
         allow create: if verificado() && administra(mercado) &&

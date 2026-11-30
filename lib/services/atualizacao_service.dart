@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
-const versaoMovimenta = '2.2.0';
+const versaoMovimenta = '2.3.0';
 
 typedef AtualizacaoDisponivel = ({String versao, Uri download});
 

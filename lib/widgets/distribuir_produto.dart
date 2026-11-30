@@ -1,3 +1,4 @@
+import 'package:stokio/widgets/resumo_destaque.dart';
 import 'package:stokio/widgets/conferir_foto.dart';
 import 'package:stokio/models/foto_cadastro.dart';
 import 'package:flutter/material.dart';
@@ -153,6 +154,15 @@ class DistribuirProduto extends StatelessWidget {
                             ),
                       ),
                     ),
+                  if (validade && !corrigir) ...[
+                    ResumoDestaque(
+                      rotulo: 'Disponíveis para vincular',
+                      valor: '${disponivel()} un.',
+                      detalhe:
+                          '${_area(loja)} · ${origem ?? 'Sem localização'}',
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                   if (validade)
                     CampoData(
                       rotulo: 'Data de validade',
@@ -238,8 +248,28 @@ class DistribuirProduto extends StatelessWidget {
     children: [
       for (final MapEntry(key: loja, value: saldo) in saldos.entries) ...[
         Text(_area(loja), style: Theme.of(context).textTheme.titleMedium),
-        Text(
-          '${distribuicao.total(loja, comLocal: true)} de $saldo unidades distribuídas',
+        Builder(
+          builder: (context) {
+            final distribuidas = distribuicao.total(loja, comLocal: true);
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  LinearProgressIndicator(
+                    value: saldo > 0
+                        ? (distribuidas / saldo).clamp(0, 1).toDouble()
+                        : 0,
+                    minHeight: 8,
+                    borderRadius: BorderRadius.circular(8),
+                    semanticsLabel: 'Distribuição de unidades',
+                  ),
+                  const SizedBox(height: 6),
+                  Text('$distribuidas de $saldo unidades distribuídas'),
+                ],
+              ),
+            );
+          },
         ),
         Text(
           'Sem localização definida: ${distribuicao.disponivel((loja: loja, local: null))}',

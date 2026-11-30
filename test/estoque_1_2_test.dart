@@ -23,6 +23,52 @@ void main() {
     addTearDown(servico.dispose);
   });
 
+  test('Transferir posição preserva a validade, o restante e o total', () {
+    final d1 = DateTime(2027, 3, 15);
+    final d2 = DateTime(2027, 4, 15);
+    final origem = PosicaoProduto(
+      loja: true,
+      quantidade: 4,
+      local: 'Prateleira',
+      validade: d2,
+    );
+    final produto = Produto(
+      id: 'transferir',
+      nome: 'Suco',
+      categoria: 'Bebidas',
+      quantidade: 10,
+      minimo: 0,
+      preco: 0,
+      posicoes: [
+        PosicaoProduto(
+          loja: true,
+          quantidade: 6,
+          local: 'Geladeira',
+          validade: d1,
+        ),
+        origem,
+      ],
+    );
+    servico.adicionar(produto);
+    expect(
+      servico.transferir(produto.id, 5, paraLoja: false, origem: origem),
+      isNull,
+    );
+    final m = servico.transferir(
+      produto.id,
+      3,
+      paraLoja: false,
+      origem: origem,
+      localDestino: 'Depósito',
+    );
+    expect(m?.tipo, TipoMovimento.transferencia);
+    expect((produto.saldoLoja, produto.saldoEstoque), (7, 3));
+    final movido = produto.posicoes!.singleWhere((p) => p.local == 'Depósito');
+    expect((movido.quantidade, movido.validade, movido.loja), (3, d2, false));
+    expect(servico.desfazer(m!), isTrue);
+    expect(produto.saldoLoja, 10);
+  });
+
   test('Coca-Cola mantém posições e validades após reabrir e registra só um ajuste', () async {
     final d1 = DateTime(2027, 3, 15);
     final d2 = DateTime(2027, 4, 15);

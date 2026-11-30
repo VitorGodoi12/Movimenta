@@ -1,3 +1,4 @@
+import 'package:stokio/widgets/resumo_destaque.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:stokio/models/movimentacao.dart';
@@ -205,6 +206,14 @@ class _MovimentarSheetState extends State<_MovimentarSheet> {
               titulo,
               style: t.titleLarge?.copyWith(fontWeight: FontWeight.w800),
             ),
+            if (_produto case final p?) ...[
+              const SizedBox(height: 12),
+              ResumoDestaque(
+                rotulo: p.nome,
+                valor: 'Loja ${p.saldoLoja} · Estoque ${p.saldoEstoque}',
+                detalhe: '${p.quantidade} ${p.unidade} no total',
+              ),
+            ],
             const SizedBox(height: 16),
             SizedBox(
               width: double.infinity,

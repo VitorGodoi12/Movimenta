@@ -1,3 +1,5 @@
+import 'package:stokio/widgets/resumo_destaque.dart';
+import 'package:stokio/widgets/marca_stokio.dart';
 import 'package:stokio/models/posicao_produto.dart';
 import 'package:stokio/screens/estoque/estoque_screen.dart';
 import 'package:stokio/widgets/avatar_perfil.dart';
@@ -88,6 +90,24 @@ class HomeScreen extends StatelessWidget {
                       ),
                     ),
                   ],
+                ),
+                const SizedBox(height: 16),
+                const MarcaStokio(altura: 28),
+                const SizedBox(height: 12),
+                Text(
+                  'Início',
+                  style: t.headlineMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                ResumoDestaque(
+                  rotulo: perfil.cliente?.estabelecimento ?? 'Seu mercado',
+                  valor: '${estoque.total}',
+                  detalhe: estoque.total == 1
+                      ? 'Produto cadastrado'
+                      : 'Produtos cadastrados',
+                  onTap: abrirAba == null ? null : () => abrirAba!(1),
                 ),
                 const SizedBox(height: 20),
                 LayoutBuilder(

@@ -1,3 +1,8 @@
+import 'package:stokio/widgets/navegacao_movimenta.dart';
+import 'package:stokio/widgets/marca_stokio.dart';
+import 'package:stokio/widgets/resumo_destaque.dart';
+import 'package:stokio/widgets/cartao_painel.dart';
+import 'package:stokio/widgets/estado_vazio.dart';
 import 'package:stokio/screens/configuracoes/configuracoes_screen.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:stokio/widgets/conferir_foto.dart';
@@ -42,6 +47,17 @@ class _MercadoScreenState extends State<MercadoScreen> {
   );
   bool get _gerencia => widget.cargo == 'gerente' || widget.cargo == 'dono';
   late final _dados = _mercado.snapshots();
+  final _buscas = {1: TextEditingController(), 3: TextEditingController()};
+  int _aba = 0;
+
+  @override
+  void dispose() {
+    for (final busca in _buscas.values) {
+      busca.dispose();
+    }
+    super.dispose();
+  }
+
   late final Stream<QuerySnapshot<Map<String, dynamic>>> _produtos = _gerencia
       ? _mercado.collection('produtos').snapshots()
       : _mercado
@@ -90,7 +106,7 @@ class _MercadoScreenState extends State<MercadoScreen> {
     );
   }
 
-  Future<void> _novaEntrada([String? codigo]) async {
+  Future<void> _novaEntrada([String? codigo, bool lojaInicial = false]) async {
     final entradaId = _mercado.collection('entradas').doc().id;
     String corredorId = '';
     Map<bool, List<String>> locais = const {};
@@ -110,6 +126,18 @@ class _MercadoScreenState extends State<MercadoScreen> {
                 .toList() ??
             [],
       };
+      if (MercadoFirebase.spark) {
+        final tags = await _mercado
+            .collection('localizacoes')
+            .get()
+            .timeout(const Duration(seconds: 3));
+        for (final tag in tags.docs) {
+          final dados = tag.data();
+          final loja = dados['destino'] == 'loja';
+          final nome = dados['nome'] as String;
+          if (!locais[loja]!.contains(nome)) locais[loja]!.add(nome);
+        }
+      }
       final corredores = await _mercado
           .collection('corredores')
           .get()
@@ -145,6 +173,7 @@ class _MercadoScreenState extends State<MercadoScreen> {
       MaterialPageRoute(
         builder: (_) => ProdutoFormScreen(
           codigoInicial: codigo,
+          lojaInicial: lojaInicial,
           buscarProdutoMercado: _buscarProduto,
           locaisMercado: locais,
           confirmarMercado: (entrada) => _fila.enviar({
@@ -162,28 +191,262 @@ class _MercadoScreenState extends State<MercadoScreen> {
   Future<void> _bipar() async {
     final codigo = await lerCodigo(context);
     if (codigo == null || !mounted) return;
-    if (_gerencia) {
-      await _novaEntrada(codigo);
-      return;
-    }
     try {
       final produto = await _mercado
           .collection('produtos')
           .doc('cod_' + chaveCodigoProduto(codigo))
           .get();
       if (!mounted) return;
-      if (!produto.exists || produto.data()?['naLoja'] != true) {
-        _aviso('Produto indisponível na Loja.');
+      if (!produto.exists) {
+        if (_gerencia) {
+          await _novaEntrada(codigo);
+        } else {
+          _aviso('Produto indisponível na Loja.');
+        }
         return;
       }
-      _abrir(_ProdutoMercado(referencia: produto.reference, gerencia: false));
+      if (_gerencia) {
+        final entrada = await showDialog<bool>(
+          context: context,
+          builder: (dialogo) => SimpleDialog(
+            title: Text(produto.data()?['nome'] as String? ?? 'Produto'),
+            children: [
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(dialogo, false),
+                child: const Text('Abrir detalhes'),
+              ),
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(dialogo, true),
+                child: const Text('Registrar entrada'),
+              ),
+            ],
+          ),
+        );
+        if (!mounted || entrada == null) return;
+        if (entrada) {
+          await _novaEntrada(codigo);
+          return;
+        }
+      }
+      _abrir(
+        _ProdutoMercado(referencia: produto.reference, gerencia: _gerencia),
+      );
     } catch (_) {
-      _aviso('Não foi possível localizar o produto na Loja.');
+      _aviso('Não foi possível localizar o produto no mercado.');
     }
   }
 
   void _abrir(Widget tela) =>
       Navigator.push<void>(context, MaterialPageRoute(builder: (_) => tela));
+
+  void _selecionar(int aba) => setState(() => _aba = aba);
+
+  Future<void> _copiarConvite(String codigo) async {
+    await Clipboard.setData(ClipboardData(text: codigo));
+    if (!mounted) return;
+    _aviso('Código de convite copiado.');
+    await Share.share(codigo);
+  }
+
+  Widget _lista(List<_Doc> docs, {required bool loja}) {
+    if (!_gerencia && !loja) {
+      return const EstadoVazio(
+        icone: Icons.lock_outline,
+        titulo: 'Estoque reservado à gestão',
+        texto: 'Use a aba Loja para consultar produtos disponíveis.',
+      );
+    }
+    final aba = loja ? 3 : 1;
+    final busca = _buscas[aba]!;
+    final termo = busca.text.toLowerCase().trim();
+    final filtrados =
+        [
+          for (final p in docs)
+            if ((!loja || p.data()['naLoja'] == true) &&
+                [
+                  p.data()['nome'],
+                  p.data()['codigoBarras'],
+                  p.data()['categoria'],
+                ].any(
+                  (campo) => campo.toString().toLowerCase().contains(termo),
+                ))
+              p,
+        ]..sort(
+          (a, b) => (a.data()['nome'] as String).compareTo(
+            b.data()['nome'] as String,
+          ),
+        );
+    final destino = loja ? 'loja' : 'estoque';
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+          child: TextField(
+            controller: busca,
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(
+              labelText: 'Buscar produto',
+              hintText: 'Nome, código ou categoria',
+              prefixIcon: const Icon(Icons.search),
+              suffixIcon: termo.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: 'Limpar busca',
+                      onPressed: () => setState(busca.clear),
+                      icon: const Icon(Icons.close),
+                    ),
+            ),
+          ),
+        ),
+        Expanded(
+          child: filtrados.isEmpty
+              ? EstadoVazio(
+                  icone: Icons.inventory_2_outlined,
+                  titulo: termo.isEmpty
+                      ? 'Nenhum produto disponível'
+                      : 'Nenhum resultado',
+                  texto: termo.isEmpty
+                      ? 'Os produtos do mercado aparecerão aqui.'
+                      : 'Confira o nome ou o código digitado.',
+                )
+              : ListView.separated(
+                  key: PageStorageKey('mercado-$destino'),
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 84),
+                  itemCount: filtrados.length,
+                  separatorBuilder: (_, _) => const Divider(height: 1),
+                  itemBuilder: (context, i) {
+                    final produto = filtrados[i];
+                    return _LinhaMercado(
+                      key: ValueKey((produto.id, destino)),
+                      produto: produto,
+                      destino: destino,
+                      onTap: () => _abrir(
+                        _ProdutoMercado(
+                          referencia: produto.reference,
+                          gerencia: _gerencia,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ],
+    );
+  }
+
+  Widget _inicio(String nome, int total, bool cache) => ListView(
+    key: const PageStorageKey('mercado-inicio'),
+    padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+    children: [
+      const MarcaStokio(altura: 28),
+      const SizedBox(height: 18),
+      ResumoDestaque(
+        rotulo: nome,
+        valor: '$total',
+        detalhe: _gerencia
+            ? 'Produtos cadastrados'
+            : 'Produtos disponíveis na Loja',
+        onTap: () => _selecionar(_gerencia ? 1 : 3),
+      ),
+      const SizedBox(height: 16),
+      FilledButton.icon(
+        onPressed: _bipar,
+        icon: const Icon(Icons.qr_code_scanner),
+        label: const Text('Ler código'),
+      ),
+      if (_gerencia) ...[
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          onPressed: _novaEntrada,
+          icon: const Icon(Icons.add),
+          label: const Text('Novo produto ou entrada'),
+        ),
+      ],
+      const SizedBox(height: 16),
+      CartaoPainel(
+        padding: EdgeInsets.zero,
+        child: ListTile(
+          leading: Icon(
+            cache ? Icons.cloud_off_outlined : Icons.cloud_done_outlined,
+          ),
+          title: Text(cache ? 'Exibindo a última cópia' : 'Estoque conectado'),
+          subtitle: Text(
+            cache
+                ? 'Os saldos podem mudar quando a conexão voltar.'
+                : 'Os saldos vêm do mercado compartilhado.',
+          ),
+        ),
+      ),
+    ],
+  );
+
+  Future<void> _abrirSincronizacao() async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(builder: (_) => _SincronizacaoMercado(fila: _fila)),
+    );
+    if (mounted) setState(() {});
+  }
+
+  Widget _mais(Map<String, dynamic>? info) => ListView(
+    key: const PageStorageKey('mercado-mais'),
+    padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+    children: [
+      const MarcaStokio(altura: 28),
+      const SizedBox(height: 16),
+      if (_gerencia) ...[
+        ListTile(
+          leading: const Icon(Icons.groups_outlined),
+          title: const Text('Minha equipe'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => _abrir(_Equipe(mercadoId: widget.mercadoId)),
+        ),
+        ListTile(
+          leading: const Icon(Icons.place_outlined),
+          title: const Text('Corredores'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => _abrir(_Corredores(mercadoId: widget.mercadoId)),
+        ),
+        if (info?['codigoConvite'] case final String codigo)
+          ListTile(
+            leading: const Icon(Icons.person_add_outlined),
+            title: const Text('Convidar funcionário'),
+            trailing: const Icon(Icons.share_outlined),
+            onTap: () => _copiarConvite(codigo),
+          ),
+      ],
+      if (_gerencia)
+        ListTile(
+          leading: const Icon(Icons.sync),
+          title: const Text('Sincronização'),
+          subtitle: Text(
+            _fila.pendentes == 0
+                ? 'Nenhuma entrada pendente'
+                : '${_fila.pendentes} entradas no aparelho',
+          ),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: _abrirSincronizacao,
+        ),
+      ListTile(
+        leading: const Icon(Icons.settings_outlined),
+        title: const Text('Configurações'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => _abrir(const ConfiguracoesScreen(compartilhado: true)),
+      ),
+      if (widget.cargo == 'dono')
+        ListTile(
+          leading: const Icon(Icons.phone_android),
+          title: const Text('Estoque deste aparelho'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => _abrir(const ShellScreen()),
+        ),
+      ListTile(
+        leading: const Icon(Icons.logout),
+        title: const Text('Sair da conta'),
+        onTap: MercadoFirebase.auth.signOut,
+      ),
+    ],
+  );
 
   @override
   Widget build(
@@ -192,126 +455,208 @@ class _MercadoScreenState extends State<MercadoScreen> {
     stream: _dados,
     builder: (context, mercado) {
       final info = mercado.data?.data();
-      return Scaffold(
-        appBar: AppBar(
-          title: Text(info?['nome'] as String? ?? 'Mercado'),
-          actions: [
-            IconButton(
-              tooltip: 'Bipar produto',
-              onPressed: _bipar,
-              icon: const Icon(Icons.qr_code_scanner),
-            ),
-            PopupMenuButton<String>(
-              onSelected: (opcao) async {
-                if (opcao == 'equipe')
-                  _abrir(_Equipe(mercadoId: widget.mercadoId));
-                if (opcao == 'corredores')
-                  _abrir(_Corredores(mercadoId: widget.mercadoId));
-                if (opcao == 'configuracoes')
-                  _abrir(const ConfiguracoesScreen(compartilhado: true));
-                if (opcao == 'local') _abrir(const ShellScreen());
-                final codigo = info?['codigoConvite'];
-                if (opcao == 'convite' && codigo is String) {
-                  await Clipboard.setData(ClipboardData(text: codigo));
-                  _aviso('Código copiado: ' + codigo);
-                  if (mounted) await Share.share(codigo);
-                }
-                if (opcao == 'sair') await MercadoFirebase.auth.signOut();
-              },
-              itemBuilder: (_) => [
-                if (_gerencia) ...[
-                  const PopupMenuItem(
-                    value: 'equipe',
-                    child: Text('Minha Equipe'),
+      final nome = info?['nome'] as String? ?? 'Mercado';
+      return PopScope(
+        canPop: _aba == 0,
+        onPopInvokedWithResult: (saiu, _) {
+          if (!saiu && _aba != 0) _selecionar(0);
+        },
+        child: Scaffold(
+          appBar: AppBar(
+            title: Text(switch (_aba) {
+              1 => 'Estoque',
+              3 => 'Loja',
+              4 => 'Mais',
+              _ => 'Início',
+            }),
+          ),
+          floatingActionButton: _gerencia && (_aba == 1 || _aba == 3)
+              ? FloatingActionButton.extended(
+                  onPressed: () => _novaEntrada(null, _aba == 3),
+                  icon: const Icon(Icons.add),
+                  label: const Text('Nova entrada'),
+                )
+              : null,
+          bottomNavigationBar: NavegacaoMovimenta(
+            indice: _aba,
+            selecionar: _selecionar,
+            ler: _bipar,
+          ),
+          body: Column(
+            children: [
+              if (_gerencia && _fila.pendentes > 0)
+                ListTile(
+                  leading: const Icon(Icons.sync_problem_outlined),
+                  subtitle: const Text(
+                    'Salvo no aparelho, aguardando sincronização',
                   ),
-                  const PopupMenuItem(
-                    value: 'corredores',
-                    child: Text('Corredores'),
+                  title: Text('${_fila.pendentes} entradas pendentes'),
+                  trailing: TextButton(
+                    onPressed: _sincronizar,
+                    child: const Text('Sincronizar'),
                   ),
-                  const PopupMenuItem(
-                    value: 'convite',
-                    child: Text('Código do mercado'),
-                  ),
-                ],
-                if (widget.cargo == 'dono')
-                  const PopupMenuItem(
-                    value: 'local',
-                    child: Text('Estoque deste aparelho'),
-                  ),
-                const PopupMenuItem(
-                  value: 'configuracoes',
-                  child: Text('Configurações'),
                 ),
-                const PopupMenuItem(value: 'sair', child: Text('Sair')),
-              ],
-            ),
-          ],
-        ),
-        floatingActionButton: _gerencia
-            ? FloatingActionButton.extended(
-                onPressed: _novaEntrada,
-                icon: const Icon(Icons.add),
-                label: const Text('Nova entrada'),
-              )
-            : null,
-        body: Column(
-          children: [
-            if (_gerencia && _fila.pendentes > 0)
-              ListTile(
-                subtitle: const Text(
-                  'Salvo no dispositivo, aguardando sincronização',
-                ),
-                title: Text(_fila.pendentes.toString() + ' entradas pendentes'),
-                trailing: TextButton(
-                  onPressed: _sincronizar,
-                  child: const Text('Sincronizar'),
-                ),
-              ),
-            Expanded(
-              child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-                stream: _produtos,
-                builder: (context, dados) {
-                  if (dados.hasError)
-                    return const Center(
-                      child: Text('Não foi possível consultar os produtos.'),
-                    );
-                  if (!dados.hasData)
-                    return const Center(child: CircularProgressIndicator());
-                  final docs = dados.data!.docs;
-                  if (docs.isEmpty)
-                    return const Center(
-                      child: Text('Nenhum produto disponível.'),
-                    );
-                  return ListView.builder(
-                    padding: const EdgeInsets.only(bottom: 90),
-                    itemCount: docs.length,
-                    itemBuilder: (context, i) {
-                      final produto = docs[i];
-                      final d = produto.data();
-                      return ListTile(
-                        leading: const Icon(Icons.inventory_2_outlined),
-                        title: Text(d['nome'] as String? ?? ''),
-                        subtitle: Text(
-                          formatarPreco((d['preco'] as num?)?.toDouble() ?? 0),
-                        ),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () => _abrir(
-                          _ProdutoMercado(
-                            referencia: produto.reference,
-                            gerencia: _gerencia,
-                          ),
-                        ),
+              Expanded(
+                child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                  stream: _produtos,
+                  builder: (context, dados) {
+                    if (_aba == 4) return _mais(info);
+                    if (dados.hasError) {
+                      return const EstadoVazio(
+                        icone: Icons.cloud_off_outlined,
+                        titulo: 'Não foi possível consultar o mercado',
+                        texto: 'Confira a conexão ou o acesso da sua conta.',
                       );
-                    },
-                  );
-                },
+                    }
+                    if (!dados.hasData)
+                      return const Center(child: CircularProgressIndicator());
+                    final docs = dados.data!.docs;
+                    return switch (_aba) {
+                      1 => _lista(docs, loja: false),
+                      3 => _lista(docs, loja: true),
+                      _ => _inicio(
+                        nome,
+                        docs.length,
+                        dados.data!.metadata.isFromCache,
+                      ),
+                    };
+                  },
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       );
     },
   );
+}
+
+class _SincronizacaoMercado extends StatefulWidget {
+  const _SincronizacaoMercado({required this.fila});
+  final FilaEntradasMercado fila;
+
+  @override
+  State<_SincronizacaoMercado> createState() => _SincronizacaoMercadoState();
+}
+
+class _SincronizacaoMercadoState extends State<_SincronizacaoMercado> {
+  bool _sincronizando = false;
+
+  Future<void> _sincronizar() async {
+    setState(() => _sincronizando = true);
+    try {
+      await widget.fila.sincronizar();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'A fila continua no aparelho. Confira a conexão e tente novamente.',
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _sincronizando = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fila = widget.fila;
+    final ultima = fila.ultimaSincronizacao;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Sincronização')),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          ResumoDestaque(
+            rotulo: 'Entradas pendentes',
+            valor: '${fila.pendentes}',
+            detalhe: ultima == null
+                ? 'Nenhuma sincronização registrada'
+                : 'Última sincronização: ${formatarQuando(ultima)}',
+          ),
+          const SizedBox(height: 16),
+          for (final entrada in fila.resumo)
+            ListTile(
+              leading: const Icon(Icons.cloud_upload_outlined),
+              title: Text(entrada.nome),
+              subtitle: Text('${entrada.quantidade} un. · aguardando envio'),
+            ),
+          if (fila.pendentes > 0)
+            FilledButton(
+              onPressed: _sincronizando ? null : _sincronizar,
+              child: Text(
+                _sincronizando ? 'Sincronizando…' : 'Sincronizar agora',
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LinhaMercado extends StatefulWidget {
+  const _LinhaMercado({
+    super.key,
+    required this.produto,
+    required this.destino,
+    required this.onTap,
+  });
+
+  final _Doc produto;
+  final String destino;
+  final VoidCallback onTap;
+
+  @override
+  State<_LinhaMercado> createState() => _LinhaMercadoState();
+}
+
+class _LinhaMercadoState extends State<_LinhaMercado> {
+  late final _lotes = widget.produto.reference
+      .collection('lotes')
+      .where('destino', isEqualTo: widget.destino)
+      .snapshots();
+
+  @override
+  Widget build(BuildContext context) =>
+      StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: _lotes,
+        builder: (context, lote) {
+          final dados = widget.produto.data();
+          final posicoes = lote.data?.docs;
+          final saldo = posicoes?.fold(
+            0,
+            (q, p) => q + (p.data()['quantidade'] as num).toInt(),
+          );
+          final validades =
+              posicoes
+                  ?.map((p) => p.data()['validade'])
+                  .whereType<Timestamp>()
+                  .toList()
+                ?..sort();
+          final validade = validades?.firstOrNull?.toDate();
+          return ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(dados['nome'] as String? ?? 'Produto'),
+            subtitle: Text(
+              [
+                dados['categoria'] as String? ?? 'Outros',
+                if (validade != null) 'Vence ${formatarData(validade)}',
+              ].join(' · '),
+            ),
+            trailing: Text(
+              saldo == null ? '—' : '$saldo ${dados['unidade'] ?? 'un'}',
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.primary,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            onTap: widget.onTap,
+          );
+        },
+      );
 }
 
 class _ProdutoMercado extends StatefulWidget {

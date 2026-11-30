@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:stokio/widgets/marca_stokio.dart';
+import 'package:stokio/widgets/resumo_destaque.dart';
 
 class PainelAcesso extends StatelessWidget {
   const PainelAcesso({
@@ -16,10 +17,10 @@ class PainelAcesso extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
-    final cores = tema.colorScheme;
     return Scaffold(
       body: SafeArea(
-        child: Center(
+        child: Align(
+          alignment: Alignment.topCenter,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 440),
             child: SingleChildScrollView(
@@ -27,56 +28,25 @@ class PainelAcesso extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [Color(0xFF442B74), Color(0xFF693C9D)],
-                        begin: Alignment.bottomLeft,
-                        end: Alignment.topRight,
-                      ),
-                      borderRadius: BorderRadius.circular(28),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const DefaultTextStyle(
-                            style: TextStyle(color: Colors.white),
-                            child: MarcaStokio(altura: 34),
-                          ),
-                          const SizedBox(height: 28),
-                          Text(
-                            titulo,
-                            style: tema.textTheme.headlineMedium?.copyWith(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w800,
-                              height: 1.12,
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          Text(
-                            descricao,
-                            style: tema.textTheme.bodyMedium?.copyWith(
-                              color: const Color(0xFFF5E9FF),
-                            ),
-                          ),
-                        ],
-                      ),
+                  const Align(
+                    alignment: Alignment.centerLeft,
+                    child: MarcaStokio(altura: 32),
+                  ),
+                  const SizedBox(height: 24),
+                  Text(
+                    titulo,
+                    style: tema.textTheme.headlineMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
                     ),
                   ),
-                  const SizedBox(height: 14),
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: cores.surface,
-                      border: Border.all(color: cores.outlineVariant),
-                      borderRadius: BorderRadius.circular(24),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(20),
-                      child: child,
-                    ),
+                  const SizedBox(height: 12),
+                  ResumoDestaque(
+                    rotulo: 'Movimenta',
+                    valor: 'Acesso ao mercado',
+                    detalhe: descricao,
                   ),
+                  const SizedBox(height: 16),
+                  child,
                 ],
               ),
             ),

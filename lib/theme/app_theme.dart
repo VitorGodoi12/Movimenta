@@ -9,17 +9,17 @@ class AppCores {
   static const roxoForte = Color(0xFF6231A2);
   static const roxo = Color(0xFFB69CF2);
   static const roxoSuave = Color(0xFFEADAFF);
-  static const roxoCampo = Color(0xFFFFFFFF);
-  static const fundo = Color(0xFFF7F5FB);
+  static const roxoCampo = Color(0xFFF8F6FA);
+  static const fundo = Color(0xFFFFFFFF);
   static const roxoAcaoEscuro = Color(0xFF783BC1);
   static const roxoAcao = Color(0xFF6231A2);
   static const branco = Color(0xFFFFFFFF);
-  static const preto = Color(0xFF181125);
+  static const preto = Color(0xFF251931);
   static const cinza = Color(0xFF65626F);
   static const linha = Color(0xFFE6E1F3);
 
   static const baixo = Color(0xFFF2B53D);
-  static const baixoFundo = Color(0xFFFFF0CC);
+  static const baixoFundo = Color(0xFFFFF1C8);
   static const zerado = Color(0xFFE5484D);
   static const zeradoFundo = Color(0xFFFFE1E2);
 }

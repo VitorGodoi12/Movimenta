@@ -630,6 +630,8 @@ class EstoqueService extends ChangeNotifier {
     String produtoId,
     int quantidade, {
     required bool paraLoja,
+    PosicaoProduto? origem,
+    String? localDestino,
   }) {
     final produto = _buscar(produtoId);
     if (produto == null || quantidade <= 0) return null;
@@ -638,13 +640,46 @@ class EstoqueService extends ChangeNotifier {
 
     final deltaLoja = paraLoja ? quantidade : -quantidade;
     final antes = produto.posicoes;
-    produto.distribuirSaldo(produto.saldoLoja + deltaLoja);
+    if (antes == null) {
+      if (origem != null || localDestino != null) return null;
+      produto.distribuirSaldo(produto.saldoLoja + deltaLoja);
+    } else {
+      var restante = quantidade;
+      final novas = <PosicaoProduto>[];
+      for (final p in antes) {
+        final escolhida =
+            origem == null ||
+            (p.endereco == origem.endereco && p.validade == origem.validade);
+        final movida = p.loja != paraLoja && escolhida
+            ? restante.clamp(0, p.quantidade)
+            : 0;
+        restante -= movida;
+        if (p.quantidade > movida)
+          novas.add(p.comQuantidade(p.quantidade - movida));
+        if (movida > 0) {
+          novas.add(
+            PosicaoProduto(
+              loja: paraLoja,
+              local: localDestino,
+              validade: p.validade,
+              quantidade: movida,
+            ),
+          );
+        }
+      }
+      if (restante != 0) return null;
+      produto.definirPosicoes(novas);
+      _guardarTags(produto);
+    }
     final movimento = _registrar(
       produto,
       TipoMovimento.transferencia,
       0,
       deltaLoja: deltaLoja,
-      motivo: paraLoja ? 'Estoque → Loja' : 'Loja → Estoque',
+      motivo: [
+        paraLoja ? 'Estoque → Loja' : 'Loja → Estoque',
+        if (localDestino != null) localDestino,
+      ].join(' · '),
       posicoesAntes: antes,
       posicoesDepois: produto.posicoes,
     );
