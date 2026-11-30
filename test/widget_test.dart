@@ -206,6 +206,12 @@ void main() {
     }
 
     await abrir(const ProdutoFormScreen(lojaInicial: true));
+    tester.view.viewInsets = const FakeViewPadding(bottom: 260);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Salvar produto'), findsOneWidget);
+    tester.view.resetViewInsets();
+    await tester.pumpAndSettle();
     await digitar('Nome do produto', 'Coca-Cola');
     await digitar('Categoria', 'Refrigerantes');
     await digitar('Quantidade na loja', '20');
@@ -227,6 +233,7 @@ void main() {
     await digitar('Quantidade atual · Loja', '18');
     expect(find.text('Loja: 20 → 18 unidades (ajuste de −2)'), findsOneWidget);
     await tocar(find.text('Salvar alterações'));
+    expect(find.textContaining('Loja · Sem localização'), findsOneWidget);
     await tocar(find.text('Confirmar ajuste'));
     await abrir(ProdutoFormScreen(produto: produto));
     expect(produto.saldoLoja, 18);

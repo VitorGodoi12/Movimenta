@@ -758,13 +758,36 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
         if (saldoEstoque != _estoqueAnterior)
           _resumoAjuste(false, saldoEstoque),
       ];
+      final retiradas = [
+        for (final anterior in _posicoesOriginais ?? [])
+          if ((anterior.loja
+                  ? saldoLoja < _lojaAnterior
+                  : saldoEstoque < _estoqueAnterior) &&
+              anterior.quantidade >
+                  _distribuicao.posicoes
+                      .where(
+                        (p) =>
+                            p.endereco == anterior.endereco &&
+                            p.validade == anterior.validade,
+                      )
+                      .fold(0, (total, p) => total + p.quantidade))
+            '${anterior.loja ? 'Loja' : 'Estoque'} · ${anterior.local ?? 'Sem localização'}${anterior.validade == null ? '' : ' · ${formatarData(anterior.validade!)}'}',
+      ];
       setState(() => _salvandoFicha = true);
       final ok = await showDialog<bool>(
         context: context,
         builder: (dialogo) => AlertDialog(
           title: const Text('Confirmar ajuste de saldo'),
+          scrollable: true,
           content: Text(
-            '${ajustes.join('\n')}\n\nConfira a distribuição e as validades antes de confirmar.',
+            [
+              ...ajustes,
+              if (retiradas.isNotEmpty) ...[
+                '',
+                'Posições reduzidas:',
+                ...retiradas,
+              ],
+            ].join('\n'),
           ),
           actions: [
             TextButton(
@@ -949,24 +972,35 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
         ),
       ),
     );
+    final tecladoAberto = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final podeSalvar = !_lendoFoto && !_salvandoFicha;
+    final rotuloSalvar = _editando
+        ? 'Salvar alterações'
+        : widget.confirmarMercado != null
+        ? 'Confirmar entrada'
+        : 'Salvar produto';
     final tela = Scaffold(
       appBar: AppBar(
         title: Text(_editando ? 'Editar produto' : 'Novo produto'),
+        actions: [
+          if (tecladoAberto)
+            IconButton(
+              tooltip: rotuloSalvar,
+              onPressed: podeSalvar ? _salvar : null,
+              icon: const Icon(Icons.check),
+            ),
+        ],
       ),
-      bottomNavigationBar: SafeArea(
-        minimum: const EdgeInsets.fromLTRB(18, 8, 18, 12),
-        child: FilledButton.icon(
-          onPressed: _lendoFoto || _salvandoFicha ? null : _salvar,
-          icon: const Icon(Icons.check),
-          label: Text(
-            _editando
-                ? 'Salvar alterações'
-                : widget.confirmarMercado != null
-                ? 'Confirmar entrada'
-                : 'Salvar produto',
-          ),
-        ),
-      ),
+      bottomNavigationBar: tecladoAberto
+          ? null
+          : SafeArea(
+              minimum: const EdgeInsets.fromLTRB(18, 8, 18, 12),
+              child: FilledButton.icon(
+                onPressed: podeSalvar ? _salvar : null,
+                icon: const Icon(Icons.check),
+                label: Text(rotuloSalvar),
+              ),
+            ),
       body: Form(
         key: _chave,
         child: SingleChildScrollView(
