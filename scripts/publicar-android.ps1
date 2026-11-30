@@ -57,13 +57,13 @@ try {
         @{ Nome = "Movimenta-$numero-Android-ARM.apk"; Plataformas = 'android-arm,android-arm64'; ArmOnly = 'true'; ABIs = @('armeabi-v7a', 'arm64-v8a') }
     )
     foreach ($pacote in $pacotes) {
-        $anterior = $env:ORG_GRADLE_PROJECT_movimentaArmOnly
-        $env:ORG_GRADLE_PROJECT_movimentaArmOnly = $pacote.ArmOnly
+        $anterior = $env:MOVIMENTA_ARM_ONLY
+        $env:MOVIMENTA_ARM_ONLY = $pacote.ArmOnly
         try {
             & $Flutter build apk --release --no-pub "--target-platform=$($pacote.Plataformas)" --dart-define=MOVIMENTA_FIREBASE=true --dart-define=MOVIMENTA_FIREBASE_SPARK=true
             if ($LASTEXITCODE -ne 0) { throw "Falha ao compilar $($pacote.Nome)." }
         } finally {
-            $env:ORG_GRADLE_PROJECT_movimentaArmOnly = $anterior
+            $env:MOVIMENTA_ARM_ONLY = $anterior
         }
         $badging = & $aapt dump badging $origem
         if ($LASTEXITCODE -ne 0) { throw "Manifesto ilegível em $($pacote.Nome)." }

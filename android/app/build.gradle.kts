@@ -30,7 +30,7 @@ android {
         applicationId = "com.vitorgodoi.movimenta"
         ndk {
             abiFilters.addAll(
-                if (providers.gradleProperty("movimentaArmOnly").orNull == "true")
+                if (providers.environmentVariable("MOVIMENTA_ARM_ONLY").orNull == "true")
                     listOf("armeabi-v7a", "arm64-v8a")
                 else
                     listOf("armeabi-v7a", "arm64-v8a", "x86_64")
@@ -46,6 +46,12 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+    }
+
+    if (providers.environmentVariable("MOVIMENTA_ARM_ONLY").orNull == "true") {
+        packaging {
+            jniLibs.excludes.add("lib/x86_64/**")
+        }
     }
 
     buildTypes {
