@@ -25,7 +25,7 @@ A consulta externa envia o código ou o nome buscado e o identificador do aplica
 
 ## Mercado compartilhado
 
-Com o Firebase configurado, o cadastro de dono cria um espaço privado para os produtos, preços e lotes do mercado. A consulta por código procura primeiro nesse espaço, depois no catálogo comum e na API. O APK público usa o modo local. Consulte [a configuração do Firebase e o roteiro de teste](docs/firebase.md) para ativar o modo conectado.
+Com o Firebase configurado, o cadastro de dono cria um espaço privado para os produtos, preços e lotes do mercado. A consulta por código procura primeiro nesse espaço, depois no catálogo comum e na API. O APK conectado oferece acesso ao mercado compartilhado e mantém o acesso ao estoque deste aparelho pela tela inicial. Consulte [a configuração do Firebase e o roteiro de teste](docs/firebase.md) para ativar o modo conectado.
 
 ## Desenvolver e compilar no Android
 

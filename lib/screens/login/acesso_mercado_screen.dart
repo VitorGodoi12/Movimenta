@@ -1,3 +1,4 @@
+import 'package:stokio/screens/login/boas_vindas_screen.dart';
 import 'package:stokio/utils/entrada_rapida.dart';
 import 'package:stokio/widgets/painel_acesso.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -239,6 +240,18 @@ class _AutenticacaoState extends State<_Autenticacao> {
                   ? null
                   : () => setState(() => _criar = !_criar),
               child: Text(_criar ? 'Já tenho conta' : 'Criar conta'),
+            ),
+            OutlinedButton.icon(
+              onPressed: _ocupado
+                  ? null
+                  : () => Navigator.push<void>(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const BoasVindasScreen(),
+                      ),
+                    ),
+              icon: const Icon(Icons.phone_android),
+              label: const Text('Estoque deste aparelho'),
             ),
           ],
         ),
