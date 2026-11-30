@@ -42,21 +42,37 @@ try {
         Sort-Object Name -Descending |
         Where-Object {
             (Test-Path (Join-Path $_.FullName 'apksigner.bat')) -and
-            (Test-Path (Join-Path $_.FullName 'zipalign.exe'))
+            (Test-Path (Join-Path $_.FullName 'zipalign.exe')) -and
+            (Test-Path (Join-Path $_.FullName 'aapt.exe'))
         } |
         Select-Object -First 1
-    if (!$ferramentas) { throw 'Instale apksigner e zipalign no Android SDK.' }
+    if (!$ferramentas) { throw 'Instale apksigner, zipalign e aapt no Android SDK.' }
     $assinador = Join-Path $ferramentas.FullName 'apksigner.bat'
     $alinhador = Join-Path $ferramentas.FullName 'zipalign.exe'
+    $aapt = Join-Path $ferramentas.FullName 'aapt.exe'
     $origem = 'build/app/outputs/flutter-apk/app-release.apk'
     $pasta = New-Item -ItemType Directory -Path $DiretorioSaida -Force
     $pacotes = @(
-        @{ Nome = "Movimenta-$numero-Android.apk"; Plataformas = 'android-arm,android-arm64,android-x64' },
-        @{ Nome = "Movimenta-$numero-Android-ARM.apk"; Plataformas = 'android-arm,android-arm64' }
+        @{ Nome = "Movimenta-$numero-Android.apk"; Plataformas = 'android-arm,android-arm64,android-x64'; ArmOnly = 'false'; ABIs = @('armeabi-v7a', 'arm64-v8a', 'x86_64') },
+        @{ Nome = "Movimenta-$numero-Android-ARM.apk"; Plataformas = 'android-arm,android-arm64'; ArmOnly = 'true'; ABIs = @('armeabi-v7a', 'arm64-v8a') }
     )
     foreach ($pacote in $pacotes) {
-        & $Flutter build apk --release --no-pub "--target-platform=$($pacote.Plataformas)" --dart-define=MOVIMENTA_FIREBASE=true --dart-define=MOVIMENTA_FIREBASE_SPARK=true
-        if ($LASTEXITCODE -ne 0) { throw "Falha ao compilar $($pacote.Nome)." }
+        $anterior = $env:ORG_GRADLE_PROJECT_movimentaArmOnly
+        $env:ORG_GRADLE_PROJECT_movimentaArmOnly = $pacote.ArmOnly
+        try {
+            & $Flutter build apk --release --no-pub "--target-platform=$($pacote.Plataformas)" --dart-define=MOVIMENTA_FIREBASE=true --dart-define=MOVIMENTA_FIREBASE_SPARK=true
+            if ($LASTEXITCODE -ne 0) { throw "Falha ao compilar $($pacote.Nome)." }
+        } finally {
+            $env:ORG_GRADLE_PROJECT_movimentaArmOnly = $anterior
+        }
+        $badging = & $aapt dump badging $origem
+        if ($LASTEXITCODE -ne 0) { throw "Manifesto ilegível em $($pacote.Nome)." }
+        $linhaAbis = $badging | Where-Object { $_ -like 'native-code:*' }
+        $abis = [regex]::Matches(($linhaAbis -join ' '), "'([^']+)'") |
+            ForEach-Object { $_.Groups[1].Value }
+        if (Compare-Object -ReferenceObject $pacote.ABIs -DifferenceObject @($abis)) {
+            throw "Arquiteturas incorretas em $($pacote.Nome)."
+        }
         & $alinhador -c -P 16 4 $origem
         if ($LASTEXITCODE -ne 0) { throw "Alinhamento inválido em $($pacote.Nome)." }
         $cert = & $assinador verify --print-certs $origem

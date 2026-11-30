@@ -28,6 +28,14 @@ android {
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "com.vitorgodoi.movimenta"
+        ndk {
+            abiFilters.addAll(
+                if (providers.gradleProperty("movimentaArmOnly").orNull == "true")
+                    listOf("armeabi-v7a", "arm64-v8a")
+                else
+                    listOf("armeabi-v7a", "arm64-v8a", "x86_64")
+            )
+        }
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = maxOf(23, flutter.minSdkVersion)
