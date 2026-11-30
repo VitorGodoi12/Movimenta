@@ -1,0 +1,178 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function autenticado() { return request.auth != null; }
+    function perfil() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+    function ativo(mercado) {
+      return verificado() && perfil().mercadoId == mercado && perfil().status == 'ativo';
+    }
+    function administra(mercado) {
+      return ativo(mercado) && perfil().cargo in ['dono', 'gerente'];
+    }
+    function verificado() {
+      return autenticado() && request.auth.token.email_verified == true;
+    }
+    function valido(texto, limite) {
+      return texto is string && texto.size() > 0 && texto.size() <= limite;
+    }
+    function conviteValido(codigo) {
+      return codigo is string && codigo.matches('^MKT-[A-F0-9]{16}$');
+    }
+    function dadosPessoa(d) {
+      return valido(d.nome, 100) && d.email == request.auth.token.email &&
+        d.telefone is string && d.telefone.matches('^[0-9]{10,11}$');
+    }
+    match /convites/{codigo} {
+      allow get: if verificado() && conviteValido(codigo);
+      allow list, update, delete: if false;
+      allow create: if verificado() && conviteValido(codigo) &&
+        request.resource.data.keys().hasOnly(['mercadoId', 'nome']) &&
+        request.resource.data.mercadoId == request.auth.uid &&
+        getAfter(/databases/$(database)/documents/mercados/$(request.auth.uid)).data.codigoConvite == codigo &&
+        getAfter(/databases/$(database)/documents/mercados/$(request.auth.uid)).data.nome == request.resource.data.nome;
+    }
+    match /users/{uid} {
+      function pedido(d) {
+        return d.keys().hasOnly(['nome', 'telefone', 'email', 'mercadoId', 'cargo', 'status', 'codigoConvite']) &&
+          dadosPessoa(d) && d.cargo == 'funcionario' && d.status == 'pendente' &&
+          conviteValido(d.codigoConvite) &&
+          get(/databases/$(database)/documents/convites/$(d.codigoConvite)).data.mercadoId == d.mercadoId;
+      }
+      function donoInicial(d) {
+        return d.keys().hasOnly(['nome', 'telefone', 'email', 'mercadoId', 'cargo', 'status']) &&
+          dadosPessoa(d) && d.cargo == 'dono' && d.status == 'ativo' &&
+          d.mercadoId == uid &&
+          getAfter(/databases/$(database)/documents/mercados/$(uid)).data.criadoPor == uid;
+      }
+      function gerirMembro() {
+        let novo = request.resource.data;
+        let antes = resource.data;
+        return administra(antes.mercadoId) && uid != request.auth.uid &&
+          uid != antes.mercadoId && antes.cargo != 'dono' &&
+          (perfil().cargo == 'dono' || antes.cargo == 'funcionario') &&
+          novo.diff(antes).affectedKeys().hasOnly(['status', 'cargo']) &&
+          (novo.cargo == 'funcionario' || (perfil().cargo == 'dono' && novo.cargo == 'gerente')) &&
+          ((antes.status == 'pendente' && novo.status in ['ativo', 'recusado']) ||
+            (antes.status == 'ativo' && novo.status in ['ativo', 'removido']));
+      }
+      allow read: if autenticado() && (uid == request.auth.uid ||
+        administra(resource.data.mercadoId));
+      allow create: if verificado() && uid == request.auth.uid &&
+        (pedido(request.resource.data) || donoInicial(request.resource.data));
+      allow update: if verificado() && (
+        (uid == request.auth.uid && resource.data.status in ['recusado', 'removido'] &&
+          pedido(request.resource.data)) || gerirMembro());
+      allow delete: if false;
+    }
+    match /mercados/{mercado} {
+      allow get: if ativo(mercado);
+      allow list, update, delete: if false;
+      allow create: if verificado() && request.auth.uid == mercado &&
+        request.resource.data.keys().hasOnly(['nome', 'endereco', 'emailContato', 'codigoConvite', 'criadoPor', 'criadoEm']) &&
+        request.resource.data.criadoPor == mercado &&
+        request.resource.data.criadoEm == request.time &&
+        valido(request.resource.data.nome, 120) &&
+        request.resource.data.endereco is string && request.resource.data.endereco.size() <= 250 &&
+        valido(request.resource.data.emailContato, 254) &&
+        conviteValido(request.resource.data.codigoConvite) &&
+        getAfter(/databases/$(database)/documents/users/$(mercado)).data.cargo == 'dono' &&
+        getAfter(/databases/$(database)/documents/convites/$(request.resource.data.codigoConvite)).data.mercadoId == mercado;
+      match /entradas/{entrada} {
+        allow get: if verificado() && administra(mercado);
+        allow create: if verificado() && administra(mercado) &&
+          request.resource.data.keys().hasOnly(['produtoId', 'uid', 'criadoEm']) &&
+          request.resource.data.uid == request.auth.uid &&
+          request.resource.data.criadoEm == request.time &&
+          valido(request.resource.data.produtoId, 128) &&
+          getAfter(/databases/$(database)/documents/mercados/$(mercado)/produtos/$(request.resource.data.produtoId)).data.atualizadoEm == request.time;
+      }
+      match /corredores/{corredor} {
+        function responsavelValido() {
+          let id = request.resource.data.get('funcionarioResponsavelId', '');
+          return id == '' || (
+            get(/databases/$(database)/documents/users/$(id)).data.mercadoId == mercado &&
+            get(/databases/$(database)/documents/users/$(id)).data.status == 'ativo' &&
+            get(/databases/$(database)/documents/users/$(id)).data.nome ==
+              request.resource.data.funcionarioResponsavelNome
+          );
+        }
+        allow read: if ativo(mercado);
+        allow delete: if administra(mercado);
+        allow create, update: if administra(mercado) &&
+          request.resource.data.keys().hasOnly(['nome', 'funcionarioResponsavelId', 'funcionarioResponsavelNome']) &&
+          request.resource.data.nome is string &&
+          request.resource.data.nome.size() > 0 &&
+          request.resource.data.nome.size() <= 120 &&
+          responsavelValido();
+      }
+      match /produtos/{produto} {
+        allow read: if ativo(mercado) && (administra(mercado) || resource.data.naLoja == true);
+        function fichaValida(d) {
+          return d.keys().hasOnly(['nome', 'categoria', 'unidade', 'preco', 'codigoBarras', 'corredorId', 'quantidade', 'naLoja', 'adicionadoPor', 'atualizadoEm']) &&
+            valido(d.nome, 180) && valido(d.categoria, 80) && valido(d.unidade, 24) &&
+            d.codigoBarras is string && d.codigoBarras.matches('^[A-Za-z0-9_-]{0,40}$') &&
+            d.corredorId is string && d.corredorId.size() <= 128 &&
+            d.quantidade is int && d.quantidade >= 0 && d.quantidade <= 999999999 &&
+            d.preco is number && d.preco >= 0 && d.preco <= 9999999 &&
+            d.naLoja is bool && d.atualizadoEm == request.time;
+        }
+        allow create: if verificado() && administra(mercado) &&
+          fichaValida(request.resource.data) && request.resource.data.adicionadoPor == request.auth.uid;
+        allow delete: if false;
+        allow update: if verificado() && administra(mercado) &&
+          fichaValida(request.resource.data) && request.resource.data.adicionadoPor == resource.data.adicionadoPor;
+        allow update: if (administra(mercado) || (ativo(mercado) && resource.data.naLoja == true)) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['preco', 'atualizadoEm']) &&
+          request.resource.data.preco is number && request.resource.data.preco >= 0 &&
+          request.resource.data.preco <= 9999999 &&
+          request.resource.data.atualizadoEm == request.time;
+        match /ajustes/{ajuste} {
+          allow read: if administra(mercado);
+          allow create: if verificado() && administra(mercado) &&
+            request.resource.data.keys().hasOnly(['uid', 'responsavel', 'destino', 'anterior', 'novo', 'delta', 'loteId', 'data']) &&
+            request.resource.data.uid == request.auth.uid &&
+            request.resource.data.responsavel == perfil().nome &&
+            request.resource.data.data == request.time &&
+            request.resource.data.destino in ['loja', 'estoque'] &&
+            request.resource.data.anterior is int && request.resource.data.anterior >= 0 &&
+            request.resource.data.novo is int && request.resource.data.novo >= 0 &&
+            request.resource.data.delta == request.resource.data.novo - request.resource.data.anterior &&
+            getAfter(/databases/$(database)/documents/mercados/$(mercado)/produtos/$(produto)).data.atualizadoEm == request.time;
+          allow update, delete: if false;
+        }
+        match /lotes/{lote} {
+          function naLoja() {
+            return get(/databases/$(database)/documents/mercados/$(mercado)/produtos/$(produto)).data.naLoja == true &&
+              resource.data.destino == 'loja';
+          }
+          allow read: if ativo(mercado) && (administra(mercado) || naLoja());
+          function loteValido(d) {
+            return d.keys().hasOnly(['quantidade', 'destino', 'validade', 'local', 'corredorId', 'adicionadoPor', 'atualizadoEm']) &&
+              d.quantidade is int && d.quantidade > 0 && d.quantidade <= 999999999 &&
+              d.destino in ['loja', 'estoque'] && (d.validade == null || d.validade is timestamp) &&
+              (d.local == null || valido(d.local, 48)) && d.atualizadoEm == request.time;
+          }
+          function alteraComFicha() {
+            return verificado() && administra(mercado) &&
+              getAfter(/databases/$(database)/documents/mercados/$(mercado)/produtos/$(produto)).data.atualizadoEm == request.time;
+          }
+          allow create: if alteraComFicha() && loteValido(request.resource.data) &&
+            request.resource.data.adicionadoPor == request.auth.uid;
+          allow update: if alteraComFicha() && loteValido(request.resource.data) &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['quantidade', 'atualizadoEm']);
+          allow delete: if alteraComFicha();
+          allow update: if (administra(mercado) || (ativo(mercado) && naLoja())) &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['validade', 'atualizadoEm']) &&
+            (request.resource.data.validade == null || request.resource.data.validade is timestamp) &&
+            request.resource.data.atualizadoEm == request.time;
+        }
+      }
+    }
+    match /catalogo_produtos/{codigo} {
+      allow read: if autenticado();
+      allow write: if false;
+    }
+  }
+}

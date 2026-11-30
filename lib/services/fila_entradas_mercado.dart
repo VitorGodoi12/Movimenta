@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:cloud_functions/cloud_functions.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:stokio/services/armazenamento.dart';
 import 'package:stokio/services/mercado_firebase.dart';
 
@@ -28,7 +28,7 @@ class FilaEntradasMercado {
         entrada,
       ).timeout(const Duration(seconds: 12));
       return true;
-    } on FirebaseFunctionsException catch (erro) {
+    } on FirebaseException catch (erro) {
       if (!const {
         'unavailable',
         'deadline-exceeded',

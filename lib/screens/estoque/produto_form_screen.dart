@@ -1,3 +1,4 @@
+import 'package:stokio/services/mercado_firebase.dart';
 import 'package:stokio/screens/estoque/produto_detalhe_screen.dart';
 import 'package:stokio/widgets/seletor_produto.dart';
 import 'package:stokio/utils/ditado_produto.dart';
@@ -1408,7 +1409,7 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
                     locaisMercado: widget.locaisMercado,
                   ),
               ]),
-              if (widget.confirmarMercado != null)
+              if (widget.confirmarMercado != null && !MercadoFirebase.spark)
                 CheckboxListTile(
                   title: const Text(
                     'Compartilhar a identificação no catálogo global',

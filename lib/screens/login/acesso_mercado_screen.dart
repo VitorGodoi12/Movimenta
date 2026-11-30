@@ -51,7 +51,10 @@ class _VerificarEmail extends StatelessWidget {
       children: [
         const Text('Abra o link enviado ao seu e-mail e volte para continuar.'),
         TextButton(
-          onPressed: () => usuario.reload(),
+          onPressed: () async {
+            await usuario.reload();
+            await MercadoFirebase.auth.currentUser?.getIdToken(true);
+          },
           child: const Text('Já confirmei'),
         ),
         TextButton(
@@ -514,17 +517,18 @@ class _CompletarState extends State<_Completar> {
                 ),
               ),
             ] else ...[
-              SegmentedButton<bool>(
-                segments: const [
-                  ButtonSegment(value: false, label: Text('Tenho o código')),
-                  ButtonSegment(value: true, label: Text('E-mail do dono')),
-                ],
-                selected: {_buscarEmail},
-                onSelectionChanged: (opcoes) => setState(() {
-                  _buscarEmail = opcoes.single;
-                  _busca.clear();
-                }),
-              ),
+              if (!MercadoFirebase.spark)
+                SegmentedButton<bool>(
+                  segments: const [
+                    ButtonSegment(value: false, label: Text('Tenho o código')),
+                    ButtonSegment(value: true, label: Text('E-mail do dono')),
+                  ],
+                  selected: {_buscarEmail},
+                  onSelectionChanged: (opcoes) => setState(() {
+                    _buscarEmail = opcoes.single;
+                    _busca.clear();
+                  }),
+                ),
               const SizedBox(height: 8),
               TextFormField(
                 controller: _busca,

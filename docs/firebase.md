@@ -12,6 +12,31 @@ Com Java 21 configurado no JAVA_HOME, execute na raiz:
 
 O APK comum usa o modo local e preserva o armazenamento do aparelho. A ficha usa os códigos do catálogo embarcado, a consulta online e a leitura de preços por foto no Android. A captura usa a câmera traseira do sistema. O leitor ao vivo oferece enquadramento e lanterna.
 
+## Plano gratuito Spark
+
+O Spark usa Firebase Authentication e Firestore com regras específicas. O convite é por
+código, seguido de aprovação. O dono original administra os cargos e pode conceder
+funções de gerente ou funcionário. O catálogo do APK continua disponível para consulta.
+
+No Console do Firebase, habilite e-mail e senha, configure Google se for oferecê-lo no app
+e crie o Firestore em modo de produção. Para Google, cadastre o SHA-1 e SHA-256 da
+assinatura usada no APK antes de baixar o arquivo de configuração.
+
+Coloque o arquivo Android do projeto em `android/app/google-services.json` e publique
+somente as regras Spark. Substitua o ID pelo projeto autorizado:
+
+    firebase deploy --config firebase.spark.json --project ID_DO_PROJETO --only firestore:rules
+    flutter build apk --release --dart-define=MOVIMENTA_FIREBASE=true --dart-define=MOVIMENTA_FIREBASE_SPARK=true
+
+Teste as regras e os fluxos simulados sem a nuvem:
+
+    firebase emulators:exec --config firebase.spark.json --project demo-movimenta --only auth,firestore "node firebase/functions/spark.test.js"
+
+Para testar o app conectado aos emuladores, adicione
+`--dart-define=MOVIMENTA_FIREBASE_EMULADOR=true` aos dois parâmetros acima.
+O modo Spark não usa as Cloud Functions. Os comandos da seção abaixo se referem
+ao modo original com Functions.
+
 ## Vincular o Firebase
 
 1. Instale Flutter e Android SDK. Use Java 21 para a compilação Android e os emuladores e Node.js 22 para as Functions.

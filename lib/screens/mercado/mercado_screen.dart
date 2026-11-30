@@ -463,6 +463,10 @@ class _ProdutoMercadoState extends State<_ProdutoMercado> {
     } on FirebaseFunctionsException catch (erro) {
       if (mounted)
         _aviso(erro.message ?? 'Não foi possível sincronizar o ajuste.');
+    } on StateError catch (erro) {
+      if (mounted) _aviso(erro.message);
+    } on FirebaseException {
+      if (mounted) _aviso('Não foi possível sincronizar o ajuste.');
     } finally {
       if (mounted) setState(() => _ajustando = false);
     }
@@ -707,7 +711,11 @@ class _Equipe extends StatelessWidget {
         builder: (dialogo) => SimpleDialog(
           title: const Text('Escolher cargo'),
           children: [
-            for (final cargo in ['funcionario', 'gerente', 'dono'])
+            for (final cargo in [
+              'funcionario',
+              'gerente',
+              if (!MercadoFirebase.spark) 'dono',
+            ])
               SimpleDialogOption(
                 onPressed: () => Navigator.pop(dialogo, cargo),
                 child: Text(cargo),

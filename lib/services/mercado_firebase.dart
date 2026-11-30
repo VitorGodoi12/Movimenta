@@ -1,3 +1,4 @@
+import 'package:stokio/services/mercado_spark.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -9,6 +10,7 @@ class MercadoFirebase {
   static bool ativo = false;
   static String? erroInicializacao;
   static const habilitado = bool.fromEnvironment('MOVIMENTA_FIREBASE');
+  static const spark = bool.fromEnvironment('MOVIMENTA_FIREBASE_SPARK');
   static const emulador = bool.fromEnvironment('MOVIMENTA_FIREBASE_EMULADOR');
   static const hostEmulador = String.fromEnvironment(
     'MOVIMENTA_FIREBASE_HOST',
@@ -35,7 +37,7 @@ class MercadoFirebase {
       if (emulador) {
         await auth.useAuthEmulator(hostEmulador, 9099);
         banco.useFirestoreEmulator(hostEmulador, 8080);
-        funcoes.useFunctionsEmulator(hostEmulador, 5001);
+        if (!spark) funcoes.useFunctionsEmulator(hostEmulador, 5001);
       }
       ativo = true;
     } on Exception catch (erro) {
@@ -61,7 +63,9 @@ class MercadoFirebase {
   static Future<dynamic> chamar(
     String operacao,
     Map<String, dynamic> dados,
-  ) async => (await funcoes.httpsCallable(operacao).call<dynamic>(dados)).data;
+  ) async => spark
+      ? MercadoSpark.executar(operacao, dados)
+      : (await funcoes.httpsCallable(operacao).call<dynamic>(dados)).data;
 
   static DocumentReference<Map<String, dynamic>> usuario(String uid) =>
       banco.collection('users').doc(uid);
