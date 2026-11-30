@@ -1,3 +1,6 @@
+import 'package:stokio/services/atualizacao_service.dart';
+import 'package:stokio/widgets/verificar_atualizacao.dart';
+import 'package:stokio/screens/estoque/importar_estoque_screen.dart';
 import 'package:stokio/theme/tema_preferencia.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -12,7 +15,9 @@ import 'package:stokio/widgets/dialogos.dart';
 import 'package:stokio/utils/formatadores.dart';
 
 class ConfiguracoesScreen extends StatefulWidget {
-  const ConfiguracoesScreen({super.key});
+  const ConfiguracoesScreen({super.key, this.compartilhado = false});
+
+  final bool compartilhado;
 
   @override
   State<ConfiguracoesScreen> createState() => _ConfiguracoesScreenState();
@@ -121,6 +126,13 @@ class _ConfiguracoesScreenState extends State<ConfiguracoesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.compartilhado) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Configurações')),
+        body: const SafeArea(child: VerificarAtualizacao()),
+      );
+    }
+
     final t = Theme.of(context).textTheme;
     final titulo = t.titleMedium?.copyWith(fontWeight: FontWeight.w800);
 
@@ -265,6 +277,14 @@ class _ConfiguracoesScreenState extends State<ConfiguracoesScreen> {
           const SizedBox(height: 20),
           Text('Planilhas', style: titulo),
           const SizedBox(height: 4),
+          opcao(Icons.file_open_outlined, 'Importar estoque pronto', () async {
+            final total = await Navigator.push<int>(
+              context,
+              MaterialPageRoute(builder: (_) => const ImportarEstoqueScreen()),
+            );
+            if (mounted && total != null)
+              avisar(this.context, '$total produtos importados.');
+          }, detalhe: 'Abra uma planilha CSV ou cole uma contagem.'),
           opcao(
             Icons.table_chart_outlined,
             'Exportar estoque (CSV)',
@@ -297,8 +317,9 @@ class _ConfiguracoesScreenState extends State<ConfiguracoesScreen> {
             perigo: true,
           ),
           const SizedBox(height: 24),
+          const VerificarAtualizacao(),
           Text(
-            'Movimenta 2.1.0',
+            'Movimenta $versaoMovimenta',
             style: t.bodySmall?.copyWith(color: context.cores.onSurfaceVariant),
           ),
         ],

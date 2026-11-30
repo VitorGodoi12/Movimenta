@@ -1,0 +1,91 @@
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)]
+    [ValidatePattern('^v\d+\.\d+\.\d+$')]
+    [string]$Versao,
+    [Parameter(Mandatory)]
+    [string]$DiretorioSaida,
+    [string]$Flutter = 'flutter',
+    [switch]$Publicar
+)
+
+$ErrorActionPreference = 'Stop'
+$repo = 'VitorGodoi12/Movimenta'
+$raiz = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+Push-Location $raiz
+try {
+    $manifesto = Get-Content pubspec.yaml -Raw
+    if ($manifesto -notmatch '(?m)^version:\s+(\d+\.\d+\.\d+)\+\d+\s*$' -or "v$($Matches[1])" -ne $Versao) {
+        throw 'A versão informada deve corresponder ao pubspec.yaml.'
+    }
+    $numero = $Versao.Substring(1)
+    if ((Get-Content lib/services/atualizacao_service.dart -Raw) -notmatch "const versaoMovimenta = '$([regex]::Escape($numero))';") {
+        throw 'A versão exibida pelo aplicativo ainda não foi atualizada.'
+    }
+    $config = Get-Content android/app/google-services.json -Raw | ConvertFrom-Json
+    if ($config.project_info.project_id -ne 'movimenta-b6350') {
+        throw 'Configure o Firebase do Movimenta em android/app/google-services.json.'
+    }
+    $commit = (git rev-parse HEAD).Trim()
+    if ($Publicar) {
+        if (git status --porcelain) { throw 'Registre as alterações antes de publicar.' }
+        $principal = (git ls-remote origin refs/heads/main) -split '\s+' | Select-Object -First 1
+        if ($LASTEXITCODE -ne 0 -or $principal -ne $commit) {
+            throw 'A revisão deve estar publicada na main.'
+        }
+    }
+    & $Flutter test --no-pub
+    if ($LASTEXITCODE -ne 0) { throw 'Os testes do Flutter falharam.' }
+    & $Flutter build apk --release --no-pub --dart-define=MOVIMENTA_FIREBASE=true --dart-define=MOVIMENTA_FIREBASE_SPARK=true
+    if ($LASTEXITCODE -ne 0) { throw 'A compilação Android falhou.' }
+    $sdk = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { $env:ANDROID_SDK_ROOT }
+    if (!$sdk) { throw 'Configure ANDROID_HOME para verificar a assinatura do APK.' }
+    $assinador = Get-ChildItem (Join-Path $sdk 'build-tools') -Directory |
+        Sort-Object Name -Descending |
+        ForEach-Object { Join-Path $_.FullName 'apksigner.bat' } |
+        Where-Object { Test-Path -LiteralPath $_ } |
+        Select-Object -First 1
+    if (!$assinador) { throw 'apksigner não encontrado no Android SDK.' }
+    $origem = 'build/app/outputs/flutter-apk/app-release.apk'
+    $cert = & $assinador verify --print-certs $origem
+    if ($LASTEXITCODE -ne 0 -or ($cert -join ' ') -notmatch '9f9be4674187a772fbc1ac997ea6215cdb4809a8e7cf2f555cbc332baff058aa') {
+        throw 'A assinatura difere da versão instalada pelos usuários.'
+    }
+    $nome = "Movimenta-$numero-Android.apk"
+    $pasta = New-Item -ItemType Directory -Path $DiretorioSaida -Force
+    $apk = Join-Path $pasta.FullName $nome
+    Copy-Item -LiteralPath $origem -Destination $apk
+    Write-Output $apk
+    if (!$Publicar) { return }
+
+    $credencial = (@('protocol=https', 'host=github.com', "path=$repo.git", '', '') -join [char]10) | git credential fill
+    $token = $credencial | Where-Object { $_.StartsWith('password=') } | Select-Object -First 1
+    if (!$token) { throw 'Autorize o GitHub pelo Git Credential Manager.' }
+    $headers = @{ Authorization = 'Bearer ' + $token.Substring(9); Accept = 'application/vnd.github+json'; 'X-GitHub-Api-Version' = '2022-11-28' }
+    $api = "https://api.github.com/repos/$repo/releases"
+    $rascunhos = @(Invoke-RestMethod "${api}?per_page=100" -Headers $headers)
+    $existente = $rascunhos | Where-Object tag_name -eq $Versao | Select-Object -First 1
+    if ($existente -and (!$existente.draft -or $existente.target_commitish -ne $commit)) {
+        throw 'Esta versão já existe em outra revisão ou foi publicada.'
+    }
+    if ($existente) {
+        $release = $existente
+    } else {
+        $dados = @{ tag_name = $Versao; target_commitish = $commit; name = "Movimenta $numero"; draft = $true; generate_release_notes = $true } | ConvertTo-Json -Compress
+        $release = Invoke-RestMethod $api -Method Post -Headers $headers -ContentType 'application/json; charset=utf-8' -Body $dados
+    }
+    $hash = 'sha256:' + (Get-FileHash -LiteralPath $apk -Algorithm SHA256).Hash.ToLowerInvariant()
+    $asset = $release.assets | Where-Object name -eq $nome | Select-Object -First 1
+    if (!$asset) {
+        $url = $release.upload_url.Split('{')[0] + '?name=' + $nome
+        $asset = Invoke-RestMethod $url -Method Post -Headers $headers -ContentType 'application/vnd.android.package-archive' -InFile $apk
+    }
+    if ($asset.state -ne 'uploaded' -or $asset.size -ne (Get-Item -LiteralPath $apk).Length -or $asset.digest -ne $hash) {
+        throw 'O arquivo anexado à release não confere com o APK gerado.'
+    }
+    $publicada = Invoke-RestMethod "$api/$($release.id)" -Method Patch -Headers $headers -ContentType 'application/json' -Body '{"draft":false,"make_latest":"true"}'
+    $publicada | Select-Object tag_name, draft, html_url
+    $publicada.assets | Select-Object name, state, browser_download_url
+} finally {
+    Pop-Location
+}

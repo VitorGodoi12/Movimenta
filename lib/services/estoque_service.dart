@@ -396,8 +396,10 @@ class EstoqueService extends ChangeNotifier {
               categoria: item.categoria,
               codigoBarras: item.codigoBarras,
               quantidade: quantidade,
-              minimo: 0,
-              preco: 0,
+              minimo: item.minimo ?? 0,
+              preco: item.preco ?? 0,
+              custo: item.custo ?? 0,
+              local: item.local,
               unidade: unidade,
             )
           : Produto.fromJson(anterior.toJson());

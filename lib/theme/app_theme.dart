@@ -6,12 +6,13 @@ import 'package:flutter/material.dart';
 class AppCores {
   AppCores._();
 
-  static const roxoForte = Color(0xFF6242A7);
+  static const roxoForte = Color(0xFF6231A2);
   static const roxo = Color(0xFFB69CF2);
-  static const roxoSuave = Color(0xFFEEE8FC);
+  static const roxoSuave = Color(0xFFEADAFF);
   static const roxoCampo = Color(0xFFFFFFFF);
   static const fundo = Color(0xFFF7F5FB);
-  static const roxoAcao = Color(0xFF6242A7);
+  static const roxoAcaoEscuro = Color(0xFF783BC1);
+  static const roxoAcao = Color(0xFF6231A2);
   static const branco = Color(0xFFFFFFFF);
   static const preto = Color(0xFF181125);
   static const cinza = Color(0xFF65626F);
@@ -32,13 +33,13 @@ class AppTheme {
   static ThemeData _criar(Brightness brilho) {
     final escuro = brilho == Brightness.dark;
     final base = ThemeData(useMaterial3: true, brightness: brilho);
-    final fundo = escuro ? const Color(0xFF171320) : AppCores.fundo;
-    final superficie = escuro ? const Color(0xFF241D31) : AppCores.branco;
+    final fundo = escuro ? const Color(0xFF151219) : AppCores.fundo;
+    final superficie = escuro ? const Color(0xFF241E2B) : AppCores.branco;
     final campo = escuro ? const Color(0xFF302640) : AppCores.roxoCampo;
-    final textoPrincipal = escuro ? const Color(0xFFF5EFFC) : AppCores.preto;
+    final textoPrincipal = escuro ? const Color(0xFFF8F5FB) : AppCores.preto;
     final auxiliar = escuro ? const Color(0xFFD1C3E3) : AppCores.cinza;
     final borda = escuro ? const Color(0xFF554669) : AppCores.linha;
-    final acao = escuro ? const Color(0xFFD4B9FF) : AppCores.roxoAcao;
+    final acao = escuro ? const Color(0xFFD3ACFF) : AppCores.roxoAcao;
     final sobreAcao = escuro ? AppCores.preto : AppCores.branco;
     final destaque = escuro ? const Color(0xFF3C2B53) : AppCores.roxoSuave;
 
@@ -96,8 +97,8 @@ class AppTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: acao,
-          foregroundColor: sobreAcao,
+          backgroundColor: escuro ? AppCores.roxoAcaoEscuro : acao,
+          foregroundColor: escuro ? textoPrincipal : sobreAcao,
           minimumSize: const Size.fromHeight(52),
           shape: RoundedRectangleBorder(borderRadius: raio14),
           textStyle: texto.labelLarge?.copyWith(fontWeight: FontWeight.w700),

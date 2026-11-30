@@ -1,3 +1,4 @@
+import 'package:stokio/screens/estoque/importar_estoque_screen.dart';
 import 'package:stokio/screens/scanner/fluxo_scanner.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -120,22 +121,27 @@ class _AtalhoLeitor extends StatelessWidget {
   const _AtalhoLeitor();
 
   @override
-  Widget build(BuildContext context) => Container(
-    width: 45,
-    height: 45,
-    decoration: BoxDecoration(
-      color: AppCores.roxoAcao,
-      shape: BoxShape.circle,
-      boxShadow: [
-        BoxShadow(
-          color: AppCores.roxoAcao.withValues(alpha: 0.32),
-          blurRadius: 10,
-          offset: const Offset(0, 3),
-        ),
-      ],
-    ),
-    child: const Icon(Icons.qr_code_scanner, color: Colors.white, size: 21),
-  );
+  Widget build(BuildContext context) {
+    final cor = Theme.of(context).brightness == Brightness.dark
+        ? AppCores.roxoAcaoEscuro
+        : AppCores.roxoAcao;
+    return Container(
+      width: 45,
+      height: 45,
+      decoration: BoxDecoration(
+        color: cor,
+        shape: BoxShape.circle,
+        boxShadow: [
+          BoxShadow(
+            color: cor.withValues(alpha: 0.32),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: const Icon(Icons.qr_code_scanner, color: Colors.white, size: 21),
+    );
+  }
 }
 
 class _MaisScreen extends StatelessWidget {
@@ -208,6 +214,11 @@ class _MaisScreen extends StatelessWidget {
             Icons.local_shipping_outlined,
             'Fornecedores',
             () => abrir(const FornecedoresScreen()),
+          ),
+          (
+            Icons.file_open_outlined,
+            'Importar estoque pronto',
+            () => abrir(const ImportarEstoqueScreen()),
           ),
           (
             Icons.table_chart_outlined,

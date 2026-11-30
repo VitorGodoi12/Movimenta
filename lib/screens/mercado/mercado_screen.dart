@@ -1,3 +1,4 @@
+import 'package:stokio/screens/configuracoes/configuracoes_screen.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:stokio/widgets/conferir_foto.dart';
 import 'package:stokio/models/foto_cadastro.dart';
@@ -206,6 +207,8 @@ class _MercadoScreenState extends State<MercadoScreen> {
                   _abrir(_Equipe(mercadoId: widget.mercadoId));
                 if (opcao == 'corredores')
                   _abrir(_Corredores(mercadoId: widget.mercadoId));
+                if (opcao == 'configuracoes')
+                  _abrir(const ConfiguracoesScreen(compartilhado: true));
                 if (opcao == 'local') _abrir(const ShellScreen());
                 final codigo = info?['codigoConvite'];
                 if (opcao == 'convite' && codigo is String) {
@@ -235,6 +238,10 @@ class _MercadoScreenState extends State<MercadoScreen> {
                     value: 'local',
                     child: Text('Estoque deste aparelho'),
                   ),
+                const PopupMenuItem(
+                  value: 'configuracoes',
+                  child: Text('Configurações'),
+                ),
                 const PopupMenuItem(value: 'sair', child: Text('Sair')),
               ],
             ),

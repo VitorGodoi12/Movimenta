@@ -37,6 +37,8 @@ class ExportacaoService {
         'Preço de venda',
         'Validade',
         'Valor em estoque',
+        'Saldo no Estoque',
+        'Saldo na Loja',
       ]),
     ];
     for (final p in estoque.produtos) {
@@ -54,6 +56,8 @@ class ExportacaoService {
           _numero(p.preco),
           p.validade == null ? '' : formatarData(p.validade!),
           _numero(p.valorEmEstoque),
+          p.saldoEstoque,
+          p.saldoLoja,
         ]),
       );
     }

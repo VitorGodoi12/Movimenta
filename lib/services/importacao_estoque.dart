@@ -1,3 +1,6 @@
+import 'package:stokio/utils/entrada_rapida.dart';
+import 'package:stokio/utils/codigo_produto.dart';
+
 class ItemImportado {
   const ItemImportado(
     this.nome,
@@ -6,6 +9,10 @@ class ItemImportado {
     this.unidade, {
     this.unidadesPorEmbalagem,
     this.codigoBarras,
+    this.preco,
+    this.custo,
+    this.minimo,
+    this.local,
   });
 
   final String nome;
@@ -14,6 +21,10 @@ class ItemImportado {
   final String unidade;
   final int? unidadesPorEmbalagem;
   final String? codigoBarras;
+  final double? preco;
+  final double? custo;
+  final int? minimo;
+  final String? local;
 
   ItemImportado revisar({
     int? quantidade,
@@ -26,6 +37,10 @@ class ItemImportado {
     unidade,
     unidadesPorEmbalagem: unidadesPorEmbalagem,
     codigoBarras: codigoBarras ?? this.codigoBarras,
+    preco: preco,
+    custo: custo,
+    minimo: minimo,
+    local: local,
   );
 
   bool get emEmbalagem => unidade == 'cx' || unidade == 'fardo';
@@ -37,6 +52,10 @@ class ItemImportado {
     unidade,
     unidadesPorEmbalagem: fator,
     codigoBarras: codigoBarras,
+    preco: preco,
+    custo: custo,
+    minimo: minimo,
+    local: local,
   );
 
   String get chave => chaveProdutoImportado(nome, unidade, categoria);
@@ -246,4 +265,107 @@ ListaImportada interpretarListaEstoque(String texto) {
     repetidos,
     semQuantidade: semQuantidade,
   );
+}
+
+bool pareceCsvEstoque(String entrada) {
+  final cabecalho = _normalizar(
+    entrada.split('\n').first.replaceAll('\uFEFF', ''),
+  );
+  return (cabecalho.contains(';') || cabecalho.contains(',')) &&
+      (cabecalho.contains('produto') || cabecalho.contains('nome')) &&
+      (cabecalho.contains('quantidade') || cabecalho.contains('saldo'));
+}
+
+ListaImportada interpretarCsvEstoque(String entrada) {
+  final texto = entrada.replaceFirst(RegExp(r'^\uFEFF'), '');
+  final separador = texto.split('\n').first.contains(';') ? ';' : ',';
+  final linhas = <List<String>>[];
+  var linha = <String>[];
+  var campo = StringBuffer();
+  var entreAspas = false;
+  for (var i = 0; i < texto.length; i++) {
+    final c = texto[i];
+    if (c == '"') {
+      if (entreAspas && i + 1 < texto.length && texto[i + 1] == '"') {
+        campo.write('"');
+        i++;
+      } else {
+        entreAspas = !entreAspas;
+      }
+    } else if (!entreAspas && (c == separador || c == '\r' || c == '\n')) {
+      linha.add(campo.toString());
+      campo = StringBuffer();
+      if (c != separador) {
+        if (c == '\r' && i + 1 < texto.length && texto[i + 1] == '\n') i++;
+        linhas.add(linha);
+        linha = [];
+      }
+    } else {
+      campo.write(c);
+    }
+  }
+  if (entreAspas) throw const FormatException('Há aspas abertas no CSV.');
+  linha.add(campo.toString());
+  if (linha.any((v) => v.trim().isNotEmpty)) linhas.add(linha);
+  if (linhas.isEmpty) throw const FormatException('O CSV está vazio.');
+  final titulos = linhas.first.map(_normalizar).toList();
+  int coluna(List<String> nomes) {
+    for (final nome in nomes) {
+      final i = titulos.indexOf(nome);
+      if (i >= 0) return i;
+    }
+    return -1;
+  }
+
+  final nome = coluna(['produto', 'nome']);
+  final qtd = coluna(['saldo no estoque', 'quantidade', 'saldo']);
+  if (nome < 0 || qtd < 0)
+    throw const FormatException(
+      'O CSV precisa ter as colunas Produto e Quantidade.',
+    );
+  final codigo = coluna(['codigo', 'codigo de barras', 'ean', 'gtin']);
+  final categoria = coluna(['categoria']);
+  final unidade = coluna(['unidade']);
+  final custo = coluna(['custo', 'preco de compra']);
+  final preco = coluna(['preco de venda', 'preco']);
+  final minimo = coluna(['minimo', 'quantidade minima']);
+  final local = coluna(['local', 'localizacao']);
+  final itens = <ItemImportado>[];
+  final pendencias = <String>[];
+  final faltando = <ItemImportado>[];
+  for (final (indice, dados) in linhas.skip(1).indexed) {
+    if (dados.every((v) => v.trim().isEmpty)) continue;
+    String valor(int i) => i >= 0 && i < dados.length ? dados[i].trim() : '';
+    final quantidade = int.tryParse(valor(qtd));
+    final codigoLido = codigoDeProduto(valor(codigo));
+    if (dados.length != titulos.length ||
+        valor(nome).isEmpty ||
+        (valor(qtd).isNotEmpty &&
+            (quantidade == null || quantidade < 0 || quantidade > 999999999)) ||
+        (valor(codigo).isNotEmpty && codigoLido == null) ||
+        (valor(preco).isNotEmpty && lerReais(valor(preco)) == null) ||
+        (valor(custo).isNotEmpty && lerReais(valor(custo)) == null) ||
+        (valor(minimo).isNotEmpty && (int.tryParse(valor(minimo)) ?? -1) < 0)) {
+      pendencias.add('Linha ${indice + 2}: confira produto, saldo e valores.');
+      continue;
+    }
+    final item = ItemImportado(
+      valor(nome),
+      valor(categoria).isEmpty ? 'Outros' : valor(categoria),
+      quantidade ?? 0,
+      valor(unidade).isEmpty ? 'un' : valor(unidade).toLowerCase(),
+      codigoBarras: codigoLido,
+      preco: lerReais(valor(preco)),
+      custo: lerReais(valor(custo)),
+      minimo: int.tryParse(valor(minimo)),
+      local: valor(local).isEmpty ? null : valor(local),
+    );
+    if (quantidade == null) {
+      faltando.add(item);
+      pendencias.add('Informe a quantidade de ${item.nome}.');
+    } else {
+      itens.add(item);
+    }
+  }
+  return ListaImportada(itens, pendencias, const [], semQuantidade: faltando);
 }

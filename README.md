@@ -40,3 +40,30 @@ flutter build apk --release
 ```
 
 O APK é gerado em `build/app/outputs/flutter-apk/app-release.apk`. A configuração atual usa a chave de desenvolvimento para instalação direta. Para publicar na Play Store, configure uma chave de produção.
+
+## Atualizações e importação
+
+Em **Mais → Configurações**, use **Verificar atualização** para consultar o APK
+estável do GitHub Releases. O Android pede confirmação antes de instalar.
+
+Em **Mais → Importar estoque pronto**, abra um arquivo CSV ou TXT ou cole a
+contagem. O CSV precisa de colunas **Produto** e **Quantidade**, separadas por
+ponto e vírgula ou vírgula, e aceita **Saldo no Estoque** no lugar de **Quantidade**.
+A revisão atualiza somente o estoque do aparelho. A Loja e o mercado na nuvem
+mantêm seus saldos. Para transferir todos os dados locais, use o backup.
+
+### Publicar uma versão pronta
+
+Com o Flutter e o Android SDK configurados, a chave usada nas releases anteriores
+e o arquivo local do Firebase já presentes, sincronize as dependências com
+`flutter pub get`. Atualize a versão em `pubspec.yaml` e
+`lib/services/atualizacao_service.dart`, registre e envie o commit para a main.
+
+No Windows, substitua o número pela nova versão:
+
+```powershell
+./scripts/publicar-android.ps1 -Versao v2.2.0 -DiretorioSaida D:/Movimenta-entrega -Publicar
+```
+
+O comando testa, compila, confere a assinatura, anexa o APK e publica a release.
+Sem `-Publicar`, gera e verifica o APK local.

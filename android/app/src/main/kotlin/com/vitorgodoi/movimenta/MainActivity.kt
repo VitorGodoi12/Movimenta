@@ -18,12 +18,32 @@ import java.io.ByteArrayOutputStream
 
 class MainActivity : FlutterActivity() {
     private var vozPendente: MethodChannel.Result? = null
+    private var arquivoPendente: MethodChannel.Result? = null
     private var fotoPendente: MethodChannel.Result? = null
     private var permissao: MethodChannel.Result? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         AlertasEstoque.criarCanal(this)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "movimenta/arquivo").setMethodCallHandler { call, result ->
+            if (call.method != "selecionarEstoque") {
+                result.notImplemented()
+            } else if (arquivoPendente != null) {
+                result.error("ocupado", "Já existe uma seleção aberta.", null)
+            } else {
+                arquivoPendente = result
+                try {
+                    startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "*/*"
+                        putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("text/*", "application/csv", "application/vnd.ms-excel", "application/octet-stream"))
+                    }, 104)
+                } catch (_: ActivityNotFoundException) {
+                    arquivoPendente = null
+                    result.error("seletor", "Não foi possível abrir os arquivos.", null)
+                }
+            }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "movimenta/voz").setMethodCallHandler { call, result ->
             if (call.method != "ditar") {
                 result.notImplemented()
@@ -100,6 +120,37 @@ class MainActivity : FlutterActivity() {
     @Deprecated("Retorno do seletor de arquivos do Android")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 104) {
+            val resposta = arquivoPendente ?: return
+            arquivoPendente = null
+            val uri = data?.data
+            if (resultCode != Activity.RESULT_OK || uri == null) {
+                resposta.success(null)
+                return
+            }
+            Thread {
+                try {
+                    val bytes = checkNotNull(contentResolver.openInputStream(uri)).use { entrada ->
+                        val limite = 2 * 1024 * 1024
+                        val buffer = ByteArray(8192)
+                        val saida = ByteArrayOutputStream()
+                        while (true) {
+                            val lidos = entrada.read(buffer)
+                            if (lidos < 0) break
+                            if (saida.size() + lidos > limite) throw IllegalArgumentException("O arquivo pode ter até 2 MB.")
+                            saida.write(buffer, 0, lidos)
+                        }
+                        saida.toByteArray()
+                    }
+                    runOnUiThread { resposta.success(bytes) }
+                } catch (erro: IllegalArgumentException) {
+                    runOnUiThread { resposta.error("tamanho", erro.message, null) }
+                } catch (_: Exception) {
+                    runOnUiThread { resposta.error("arquivo", "Não foi possível ler o arquivo.", null) }
+                }
+            }.start()
+            return
+        }
         if (requestCode == 103) {
             val resposta = vozPendente
             vozPendente = null

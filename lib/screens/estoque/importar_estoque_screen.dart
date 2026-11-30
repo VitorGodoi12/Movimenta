@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:stokio/services/estoque_service.dart';
@@ -18,6 +20,62 @@ class _ImportarEstoqueScreenState extends State<ImportarEstoqueScreen> {
   final _fatores = <String, int>{};
   final _quantidades = <ItemImportado, int?>{};
   final _selecionados = <ItemImportado, ItemImportado>{};
+
+  bool _abrindo = false;
+
+  void _conferir() {
+    try {
+      final texto = _texto.text;
+      final previa = pareceCsvEstoque(texto)
+          ? interpretarCsvEstoque(texto)
+          : interpretarListaEstoque(texto);
+      setState(() {
+        _previa = previa;
+        _quantidades.clear();
+        _selecionados.clear();
+        _fatores.clear();
+        for (final item in previa.semQuantidade) {
+          _quantidades[item] = null;
+        }
+      });
+    } on FormatException catch (erro) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(erro.message)));
+    }
+  }
+
+  Future<void> _abrirArquivo() async {
+    setState(() => _abrindo = true);
+    try {
+      final bytes = await const MethodChannel('movimenta/arquivo')
+          .invokeMethod<Uint8List>('selecionarEstoque');
+      if (bytes == null || !mounted) return;
+      try {
+        _texto.text = utf8.decode(bytes);
+      } on FormatException {
+        _texto.text = latin1.decode(bytes);
+      }
+      _conferir();
+    } on PlatformException catch (erro) {
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(erro.message ?? 'Não foi possível abrir o arquivo.'),
+          ),
+        );
+    } on MissingPluginException {
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Cole o conteúdo da planilha para importar neste aparelho.',
+            ),
+          ),
+        );
+    } finally {
+      if (mounted) setState(() => _abrindo = false);
+    }
+  }
 
   Future<void> _sugerir(ItemImportado item) async {
     final sugestao = await buscarNoCatalogo(context, item.nome);
@@ -109,6 +167,14 @@ class _ImportarEstoqueScreenState extends State<ImportarEstoqueScreen> {
           padding: const EdgeInsets.all(20),
           children: [
             if (previa == null) ...[
+              OutlinedButton.icon(
+                icon: const Icon(Icons.file_open_outlined),
+                onPressed: _abrindo ? null : _abrirArquivo,
+                label: Text(
+                  _abrindo ? 'Abrindo arquivo…' : 'Abrir arquivo CSV ou TXT',
+                ),
+              ),
+              const SizedBox(height: 12),
               TextField(
                 controller: _texto,
                 keyboardType: TextInputType.multiline,
@@ -124,15 +190,7 @@ class _ImportarEstoqueScreenState extends State<ImportarEstoqueScreen> {
               FilledButton(
                 onPressed: () {
                   FocusScope.of(context).unfocus();
-                  setState(() {
-                    _previa = interpretarListaEstoque(_texto.text);
-                    _quantidades.clear();
-                    _selecionados.clear();
-                    _fatores.clear();
-                    for (final item in _previa!.semQuantidade) {
-                      _quantidades[item] = null;
-                    }
-                  });
+                  _conferir();
                 },
                 child: const Text('Conferir lista'),
               ),
