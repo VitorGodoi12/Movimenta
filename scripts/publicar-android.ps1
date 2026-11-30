@@ -36,26 +36,37 @@ try {
     }
     & $Flutter test --no-pub
     if ($LASTEXITCODE -ne 0) { throw 'Os testes do Flutter falharam.' }
-    & $Flutter build apk --release --no-pub --dart-define=MOVIMENTA_FIREBASE=true --dart-define=MOVIMENTA_FIREBASE_SPARK=true
-    if ($LASTEXITCODE -ne 0) { throw 'A compilação Android falhou.' }
     $sdk = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { $env:ANDROID_SDK_ROOT }
-    if (!$sdk) { throw 'Configure ANDROID_HOME para verificar a assinatura do APK.' }
-    $assinador = Get-ChildItem (Join-Path $sdk 'build-tools') -Directory |
+    if (!$sdk) { throw 'Configure ANDROID_HOME para verificar os APKs.' }
+    $ferramentas = Get-ChildItem (Join-Path $sdk 'build-tools') -Directory |
         Sort-Object Name -Descending |
-        ForEach-Object { Join-Path $_.FullName 'apksigner.bat' } |
-        Where-Object { Test-Path -LiteralPath $_ } |
+        Where-Object {
+            (Test-Path (Join-Path $_.FullName 'apksigner.bat')) -and
+            (Test-Path (Join-Path $_.FullName 'zipalign.exe'))
+        } |
         Select-Object -First 1
-    if (!$assinador) { throw 'apksigner não encontrado no Android SDK.' }
+    if (!$ferramentas) { throw 'Instale apksigner e zipalign no Android SDK.' }
+    $assinador = Join-Path $ferramentas.FullName 'apksigner.bat'
+    $alinhador = Join-Path $ferramentas.FullName 'zipalign.exe'
     $origem = 'build/app/outputs/flutter-apk/app-release.apk'
-    $cert = & $assinador verify --print-certs $origem
-    if ($LASTEXITCODE -ne 0 -or ($cert -join ' ') -notmatch '9f9be4674187a772fbc1ac997ea6215cdb4809a8e7cf2f555cbc332baff058aa') {
-        throw 'A assinatura difere da versão instalada pelos usuários.'
-    }
-    $nome = "Movimenta-$numero-Android.apk"
     $pasta = New-Item -ItemType Directory -Path $DiretorioSaida -Force
-    $apk = Join-Path $pasta.FullName $nome
-    Copy-Item -LiteralPath $origem -Destination $apk
-    Write-Output $apk
+    $pacotes = @(
+        @{ Nome = "Movimenta-$numero-Android.apk"; Plataformas = 'android-arm,android-arm64,android-x64' },
+        @{ Nome = "Movimenta-$numero-Android-ARM.apk"; Plataformas = 'android-arm,android-arm64' }
+    )
+    foreach ($pacote in $pacotes) {
+        & $Flutter build apk --release --no-pub "--target-platform=$($pacote.Plataformas)" --dart-define=MOVIMENTA_FIREBASE=true --dart-define=MOVIMENTA_FIREBASE_SPARK=true
+        if ($LASTEXITCODE -ne 0) { throw "Falha ao compilar $($pacote.Nome)." }
+        & $alinhador -c -P 16 4 $origem
+        if ($LASTEXITCODE -ne 0) { throw "Alinhamento inválido em $($pacote.Nome)." }
+        $cert = & $assinador verify --print-certs $origem
+        if ($LASTEXITCODE -ne 0 -or ($cert -join ' ') -notmatch '9f9be4674187a772fbc1ac997ea6215cdb4809a8e7cf2f555cbc332baff058aa') {
+            throw 'A assinatura difere da versão instalada pelos usuários.'
+        }
+        $pacote.Caminho = Join-Path $pasta.FullName $pacote.Nome
+        Copy-Item -LiteralPath $origem -Destination $pacote.Caminho
+        Write-Output $pacote.Caminho
+    }
     if (!$Publicar) { return }
 
     $credencial = (@('protocol=https', 'host=github.com', "path=$repo.git", '', '') -join [char]10) | git credential fill
@@ -71,17 +82,21 @@ try {
     if ($existente) {
         $release = $existente
     } else {
-        $dados = @{ tag_name = $Versao; target_commitish = $commit; name = "Movimenta $numero"; draft = $true; generate_release_notes = $true } | ConvertTo-Json -Compress
+        $dados = @{ tag_name = $Versao; target_commitish = $commit; name = "Movimenta $numero"; draft = $true; generate_release_notes = $true; body = 'Android 7.0 ou superior. Em celulares ARM de 32 ou 64 bits, baixe o APK menor Android-ARM.apk. Em caso de dúvida, use Android.apk.' } | ConvertTo-Json -Compress
         $release = Invoke-RestMethod $api -Method Post -Headers $headers -ContentType 'application/json; charset=utf-8' -Body $dados
     }
-    $hash = 'sha256:' + (Get-FileHash -LiteralPath $apk -Algorithm SHA256).Hash.ToLowerInvariant()
-    $asset = $release.assets | Where-Object name -eq $nome | Select-Object -First 1
-    if (!$asset) {
-        $url = $release.upload_url.Split('{')[0] + '?name=' + $nome
-        $asset = Invoke-RestMethod $url -Method Post -Headers $headers -ContentType 'application/vnd.android.package-archive' -InFile $apk
-    }
-    if ($asset.state -ne 'uploaded' -or $asset.size -ne (Get-Item -LiteralPath $apk).Length -or $asset.digest -ne $hash) {
-        throw 'O arquivo anexado à release não confere com o APK gerado.'
+    foreach ($pacote in $pacotes) {
+        $apk = $pacote.Caminho
+        $nome = $pacote.Nome
+        $hash = 'sha256:' + (Get-FileHash -LiteralPath $apk -Algorithm SHA256).Hash.ToLowerInvariant()
+        $asset = $release.assets | Where-Object name -eq $nome | Select-Object -First 1
+        if (!$asset) {
+            $url = $release.upload_url.Split('{')[0] + '?name=' + $nome
+            $asset = Invoke-RestMethod $url -Method Post -Headers $headers -ContentType 'application/vnd.android.package-archive' -InFile $apk
+        }
+        if ($asset.state -ne 'uploaded' -or $asset.size -ne (Get-Item -LiteralPath $apk).Length -or $asset.digest -ne $hash) {
+            throw 'O arquivo anexado à release não confere com o APK gerado.'
+        }
     }
     $publicada = Invoke-RestMethod "$api/$($release.id)" -Method Patch -Headers $headers -ContentType 'application/json' -Body '{"draft":false,"make_latest":"true"}'
     $publicada | Select-Object tag_name, draft, html_url
