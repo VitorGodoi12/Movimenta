@@ -39,6 +39,8 @@ class _PerfilScreenState extends State<PerfilScreen> {
     apelido: _apelido.text.trim(),
     estabelecimento: _loja.text.trim(),
     email: _email.text.trim(),
+    telefone: perfil.cliente?.telefone ?? '',
+    endereco: perfil.cliente?.endereco ?? '',
     foto: _foto,
     corAvatar: _cor,
   );

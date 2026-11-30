@@ -85,6 +85,16 @@ async function main() {
   const catalogoCampos = (await catalogo.json()).fields;
   assert.equal(catalogoCampos.nome.stringValue, 'CAFÉ');
   assert.equal(catalogoCampos.preco, undefined);
+  const ajuste = {
+    mercadoId: dono.uid, produtoId: confirmado.produtoId, ajusteId: 'ajuste-1',
+    destino: 'loja', anterior: 4, novo: 3, loteId: 'entrada-idempotente_1',
+  };
+  assert.deepEqual(await chamar(dono, 'corrigirSaldo', ajuste), { saldo: 3 });
+  assert.deepEqual(await chamar(dono, 'corrigirSaldo', ajuste), { saldo: 3 });
+  await chamar(dono, 'corrigirSaldo', { ...ajuste, ajusteId: 'ajuste-desatualizado' }, true);
+  await chamar(outroDono, 'corrigirSaldo', { ...ajuste, ajusteId: 'ajuste-sem-acesso' }, true);
+  const registro = await documento(dono, caminho + '/ajustes/ajuste-1');
+  assert.equal((await registro.json()).fields.delta.integerValue, '-1');
   assert.equal((await documento(funcionario, caminho + '/lotes/entrada-idempotente_0')).status, 403);
   assert.equal((await documento(funcionario, caminho + '/lotes/entrada-idempotente_1')).status, 200);
   assert.equal((await documento(funcionario, 'users/' + funcionario.uid + '?updateMask.fieldPaths=cargo', {

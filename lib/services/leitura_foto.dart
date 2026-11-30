@@ -5,7 +5,7 @@ import 'package:stokio/models/foto_cadastro.dart';
 class LeituraFoto {
   static final _camera = ImagePicker();
 
-  static Future<FotoCadastro?> capturarPreco() async {
+  static Future<FotoCadastro?> capturar() async {
     final arquivo = await _camera.pickImage(
       source: ImageSource.camera,
       preferredCameraDevice: CameraDevice.rear,

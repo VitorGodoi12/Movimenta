@@ -1,3 +1,5 @@
+import 'package:stokio/models/posicao_produto.dart';
+import 'package:stokio/screens/estoque/estoque_screen.dart';
 import 'package:stokio/widgets/avatar_perfil.dart';
 import 'package:stokio/screens/estoque/produto_form_screen.dart';
 import 'package:stokio/screens/scanner/fluxo_scanner.dart';
@@ -6,7 +8,6 @@ import 'package:stokio/models/movimentacao.dart';
 import 'package:stokio/models/produto.dart';
 import 'package:stokio/screens/alertas/alertas_screen.dart';
 import 'package:stokio/screens/alertas/lista_compras_screen.dart';
-import 'package:stokio/screens/estoque/produto_detalhe_screen.dart';
 import 'package:stokio/screens/inventario/inventario_screen.dart';
 import 'package:stokio/screens/historico/historico_screen.dart';
 import 'package:stokio/widgets/movimentacao_tile.dart';
@@ -63,7 +64,7 @@ class HomeScreen extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            descricaoHoje(),
+                            perfil.cliente?.estabelecimento ?? descricaoHoje(),
                             style: t.bodySmall?.copyWith(
                               color: context.cores.onSurfaceVariant,
                             ),
@@ -219,27 +220,19 @@ class HomeScreen extends StatelessWidget {
                     for (final (icone, rotulo, acao)
                         in <(IconData, String, VoidCallback)>[
                           (
-                            Icons.south_west_rounded,
-                            'Entrada',
-                            () => mostrarMovimentarSheet(context),
-                          ),
-                          (
-                            Icons.north_east_rounded,
-                            'Saída',
-                            () => mostrarMovimentarSheet(
-                              context,
-                              tipo: TipoMovimento.saida,
-                            ),
-                          ),
-                          (
-                            Icons.add_box_outlined,
-                            'Cadastrar',
-                            () => _abrir(context, const ProdutoFormScreen()),
-                          ),
-                          (
                             Icons.qr_code_scanner,
                             'Ler código',
                             () => escanearEAbrir(context),
+                          ),
+                          (
+                            Icons.add_box_outlined,
+                            'Novo produto',
+                            () => _abrir(context, const ProdutoFormScreen()),
+                          ),
+                          (
+                            Icons.swap_horiz_rounded,
+                            'Registrar movimentação',
+                            () => mostrarMovimentarSheet(context),
                           ),
                           (
                             Icons.fact_check_outlined,
@@ -362,8 +355,20 @@ class HomeScreen extends StatelessWidget {
   Widget _alerta(BuildContext context, Produto produto) {
     final vencimento = produto.validade;
     final minimo = produto.minimo;
+    final dias = vencimento == null ? null : -diasDesde(vencimento);
+    final relevante = dias != null && dias <= perfil.diasAvisoValidade;
+    final lotes = (produto.posicoes ?? const <PosicaoProduto>[]).where(
+      (p) =>
+          p.validade != null &&
+          -diasDesde(p.validade!) <= perfil.diasAvisoValidade,
+    );
+    final filtro = !relevante
+        ? FiltroEstoque.emFalta
+        : dias < 0
+        ? FiltroEstoque.vencidos
+        : FiltroEstoque.vencendo;
     return InkWell(
-      onTap: () => _abrir(context, ProdutoDetalheScreen(produto: produto)),
+      onTap: () => _abrir(context, EstoqueScreen(filtroInicial: filtro)),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 10),
         child: Column(
@@ -397,10 +402,13 @@ class HomeScreen extends StatelessWidget {
                       : AppCores.baixo,
                 ),
               ),
-            if (vencimento != null)
+            if (relevante && lotes.isEmpty)
               Text(
-                'Validade ${formatarData(vencimento)}',
-                style: Theme.of(context).textTheme.bodySmall,
+                '${descreverValidade(dias)} · ${produto.lotes[vencimento] == null ? 'Quantidade não informada' : '${produto.lotes[vencimento]} ${produto.unidade}'}',
+              ),
+            for (final lote in lotes.take(3))
+              Text(
+                '${descreverValidade(-diasDesde(lote.validade!))} · ${lote.quantidade} ${produto.unidade} · ${lote.local ?? (lote.loja ? 'Loja' : 'Estoque')}',
               ),
           ],
         ),

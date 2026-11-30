@@ -46,6 +46,10 @@ service cloud.firestore {
           request.resource.data.preco is number && request.resource.data.preco >= 0 &&
           request.resource.data.preco <= 9999999 &&
           request.resource.data.atualizadoEm == request.time;
+        match /ajustes/{ajuste} {
+          allow read: if administra(mercado);
+          allow write: if false;
+        }
         match /lotes/{lote} {
           function naLoja() {
             return get(/databases/$(database)/documents/mercados/$(mercado)/produtos/$(produto)).data.naLoja == true &&

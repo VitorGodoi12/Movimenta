@@ -1,3 +1,7 @@
+import 'package:cloud_functions/cloud_functions.dart';
+import 'package:stokio/widgets/conferir_foto.dart';
+import 'package:stokio/models/foto_cadastro.dart';
+
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -88,7 +92,23 @@ class _MercadoScreenState extends State<MercadoScreen> {
   Future<void> _novaEntrada([String? codigo]) async {
     final entradaId = _mercado.collection('entradas').doc().id;
     String corredorId = '';
+    Map<bool, List<String>> locais = const {};
     try {
+      final dadosMercado = (await _mercado.get().timeout(
+        const Duration(seconds: 3),
+      )).data();
+      locais = {
+        true:
+            (dadosMercado?['locaisLoja'] as List?)
+                ?.whereType<String>()
+                .toList() ??
+            [],
+        false:
+            (dadosMercado?['locaisEstoque'] as List?)
+                ?.whereType<String>()
+                .toList() ??
+            [],
+      };
       final corredores = await _mercado
           .collection('corredores')
           .get()
@@ -125,6 +145,7 @@ class _MercadoScreenState extends State<MercadoScreen> {
         builder: (_) => ProdutoFormScreen(
           codigoInicial: codigo,
           buscarProdutoMercado: _buscarProduto,
+          locaisMercado: locais,
           confirmarMercado: (entrada) => _fila.enviar({
             ...entrada.paraDados(),
             'entradaId': entradaId,
@@ -329,6 +350,124 @@ class _ProdutoMercadoState extends State<_ProdutoMercado> {
     );
   }
 
+  bool _ajustando = false;
+
+  Future<void> _ajustarSaldo(String destino, List<_Doc> lotes) async {
+    if (_ajustando) return;
+    final posicoes = lotes
+        .where((p) => p.data()['destino'] == destino)
+        .toList();
+    final anterior = posicoes.fold(
+      0,
+      (q, p) => q + (p.data()['quantidade'] as int),
+    );
+    final semLocal = posicoes
+        .where((p) => p.data()['local'] == null && p.data()['validade'] == null)
+        .fold(0, (q, p) => q + (p.data()['quantidade'] as int));
+    String loteId = '';
+    var novo = anterior;
+    final formulario = GlobalKey<FormState>();
+    setState(() => _ajustando = true);
+    try {
+      final confirmado = await showDialog<bool>(
+        context: context,
+        builder: (dialogo) => StatefulBuilder(
+          builder: (context, atualizar) => AlertDialog(
+            title: Text(
+              'Quantidade atual · ${destino == 'loja' ? 'Loja' : 'Estoque'}',
+            ),
+            scrollable: true,
+            content: Form(
+              key: formulario,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextFormField(
+                    initialValue: '$anterior',
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    decoration: InputDecoration(
+                      labelText: 'Saldo desejado',
+                      helperText: '$anterior → $novo',
+                    ),
+                    onChanged: (v) =>
+                        atualizar(() => novo = int.tryParse(v) ?? -1),
+                    validator: (_) => novo < 0 ? 'Informe o novo saldo.' : null,
+                  ),
+                  if (novo < anterior)
+                    DropdownButtonFormField<String>(
+                      initialValue: loteId,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Retirar de',
+                      ),
+                      items: [
+                        DropdownMenuItem(
+                          value: '',
+                          child: Text('Sem localização e validade ($semLocal)'),
+                        ),
+                        for (final p in posicoes)
+                          DropdownMenuItem(
+                            value: p.id,
+                            child: Text(
+                              '${p.data()['local'] ?? 'Sem localização'} · ${p.data()['quantidade']} un. · ${p.data()['validade'] is Timestamp ? formatarData((p.data()['validade'] as Timestamp).toDate()) : 'Sem validade'}',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                      ],
+                      onChanged: (valor) =>
+                          atualizar(() => loteId = valor ?? ''),
+                      validator: (_) {
+                        final limite = loteId.isEmpty
+                            ? semLocal
+                            : posicoes
+                                      .firstWhere((p) => p.id == loteId)
+                                      .data()['quantidade']
+                                  as int;
+                        return anterior - novo > limite
+                            ? 'Escolha uma posição com saldo suficiente.'
+                            : null;
+                      },
+                    ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogo, false),
+                child: const Text('Cancelar'),
+              ),
+              FilledButton(
+                onPressed: () {
+                  if (formulario.currentState!.validate())
+                    Navigator.pop(dialogo, true);
+                },
+                child: const Text('Confirmar ajuste'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (!mounted || confirmado != true || novo == anterior) return;
+      final produto = widget.referencia;
+      await MercadoFirebase.chamar('corrigirSaldo', {
+        'mercadoId': produto.parent.parent!.id,
+        'produtoId': produto.id,
+        'ajusteId': produto.collection('ajustes').doc().id,
+        'destino': destino,
+        'anterior': anterior,
+        'novo': novo,
+        if (novo < anterior && loteId.isNotEmpty) 'loteId': loteId,
+      });
+      if (mounted) _aviso('Ajuste sincronizado.');
+    } on FirebaseFunctionsException catch (erro) {
+      if (mounted)
+        _aviso(erro.message ?? 'Não foi possível sincronizar o ajuste.');
+    } finally {
+      if (mounted) setState(() => _ajustando = false);
+    }
+  }
+
   Future<void> _editarPreco(double preco) async {
     final novo = await showDialog<double>(
       context: context,
@@ -359,76 +498,98 @@ class _ProdutoMercadoState extends State<_ProdutoMercado> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-        stream: _ficha,
-        builder: (context, ficha) {
-          final d = ficha.data?.data();
-          return Scaffold(
-            appBar: AppBar(title: Text(d?['nome'] as String? ?? 'Produto')),
-            body: d == null
-                ? Center(
-                    child: Text(
-                      ficha.hasError
-                          ? 'Acesso indisponível.'
-                          : 'Carregando produto…',
-                    ),
-                  )
-                : StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-                    stream: _lotes,
-                    builder: (context, snapshot) {
-                      final preco = (d['preco'] as num?)?.toDouble() ?? 0;
-                      final lotes = snapshot.data?.docs ?? const <_Doc>[];
-                      return ListView(
-                        padding: const EdgeInsets.all(16),
-                        children: [
+  Widget build(
+    BuildContext context,
+  ) => StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+    stream: _ficha,
+    builder: (context, ficha) {
+      final d = ficha.data?.data();
+      return Scaffold(
+        appBar: AppBar(title: Text(d?['nome'] as String? ?? 'Produto')),
+        body: d == null
+            ? Center(
+                child: Text(
+                  ficha.hasError
+                      ? 'Acesso indisponível.'
+                      : 'Carregando produto…',
+                ),
+              )
+            : StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                stream: _lotes,
+                builder: (context, snapshot) {
+                  final preco = (d['preco'] as num?)?.toDouble() ?? 0;
+                  final lotes = [...?snapshot.data?.docs]
+                    ..sort((a, b) {
+                      final primeira = a.data()['validade'] as Timestamp?;
+                      final segunda = b.data()['validade'] as Timestamp?;
+                      if (primeira == null) return segunda == null ? 0 : 1;
+                      return segunda == null ? -1 : primeira.compareTo(segunda);
+                    });
+                  return ListView(
+                    padding: const EdgeInsets.all(16),
+                    children: [
+                      if (widget.gerencia && snapshot.hasData)
+                        for (final (area, rotulo) in [
+                          ('loja', 'Loja'),
+                          ('estoque', 'Estoque'),
+                        ])
                           ListTile(
-                            title: const Text('Preço'),
-                            subtitle: Text(formatarPreco(preco)),
-                            trailing: const Icon(Icons.edit),
-                            onTap: () => _editarPreco(preco),
+                            title: Text(rotulo),
+                            subtitle: Text(
+                              '${lotes.where((p) => p.data()['destino'] == area).fold(0, (q, p) => q + (p.data()['quantidade'] as int))} unidades',
+                            ),
+                            trailing: const Icon(Icons.edit_outlined),
+                            onTap: _ajustando
+                                ? null
+                                : () => _ajustarSaldo(area, lotes),
                           ),
-                          if (snapshot.data?.metadata.hasPendingWrites == true)
-                            const Text(
-                              'Salvo no dispositivo, aguardando sincronização',
-                            ),
-                          if (snapshot.hasError)
-                            const Text('Não foi possível consultar os lotes.'),
-                          for (final lote in lotes)
-                            Builder(
-                              builder: (context) {
-                                final dados = lote.data();
-                                final data = (dados['validade'] as Timestamp?)
-                                    ?.toDate();
-                                final (rotulo, cor) = _validade(data);
-                                return Card(
-                                  child: ListTile(
-                                    leading: Icon(
-                                      Icons.event_outlined,
-                                      color: cor,
-                                    ),
-                                    title: Text(rotulo),
-                                    subtitle: Text(
-                                      (data == null
-                                              ? ''
-                                              : formatarData(data) + ' · ') +
-                                          dados['quantidade'].toString() +
-                                          ' · ' +
-                                          dados['destino'].toString(),
-                                    ),
-                                    trailing: const Icon(Icons.edit_outlined),
-                                    onTap: () => _editarData(lote, data),
-                                  ),
-                                );
-                              },
-                            ),
-                        ],
-                      );
-                    },
-                  ),
-          );
-        },
+                      ListTile(
+                        title: const Text('Preço'),
+                        subtitle: Text(formatarPreco(preco)),
+                        trailing: const Icon(Icons.edit),
+                        onTap: () => _editarPreco(preco),
+                      ),
+                      if (snapshot.data?.metadata.hasPendingWrites == true)
+                        const Text(
+                          'Salvo no dispositivo, aguardando sincronização',
+                        ),
+                      if (snapshot.hasError)
+                        const Text('Não foi possível consultar os lotes.'),
+                      for (final lote in lotes)
+                        Builder(
+                          builder: (context) {
+                            final dados = lote.data();
+                            final data = (dados['validade'] as Timestamp?)
+                                ?.toDate();
+                            final (rotulo, cor) = _validade(data);
+                            return Card(
+                              child: ListTile(
+                                leading: Icon(Icons.event_outlined, color: cor),
+                                title: Text(rotulo),
+                                subtitle: Text(
+                                  (data == null
+                                          ? ''
+                                          : formatarData(data) + ' · ') +
+                                      dados['quantidade'].toString() +
+                                      ' · ' +
+                                      dados['destino'].toString() +
+                                      (dados['local'] == null
+                                          ? ''
+                                          : ' · ${dados['local']}'),
+                                ),
+                                trailing: const Icon(Icons.edit_outlined),
+                                onTap: () => _editarData(lote, data),
+                              ),
+                            );
+                          },
+                        ),
+                    ],
+                  );
+                },
+              ),
       );
+    },
+  );
 }
 
 class _EditarValidade extends StatefulWidget {
@@ -454,6 +615,15 @@ class _EditarValidadeState extends State<_EditarValidade> {
             rotulo: 'Validade',
             valor: _data,
             aoMudar: (valor) => _data = valor,
+            aoFotografar: () async {
+              final lida = await conferirFoto<DataLida>(
+                context,
+                tipo: 'validade',
+                interpretar: (foto) => foto.validades,
+                rotulo: (v) => v.trecho,
+              );
+              if (lida != null && mounted) setState(() => _data = lida.data);
+            },
           ),
         ],
       ),

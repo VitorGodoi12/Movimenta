@@ -1,3 +1,4 @@
+import 'package:stokio/utils/entrada_rapida.dart';
 import 'package:flutter/services.dart';
 import 'package:stokio/services/backup_service.dart';
 import 'package:stokio/widgets/dialogos.dart';
@@ -22,12 +23,16 @@ class _BoasVindasScreenState extends State<BoasVindasScreen> {
   final _nome = TextEditingController();
   final _estabelecimento = TextEditingController();
   final _email = TextEditingController();
+  final _telefone = TextEditingController();
+  final _endereco = TextEditingController();
 
   @override
   void dispose() {
     _nome.dispose();
     _estabelecimento.dispose();
     _email.dispose();
+    _telefone.dispose();
+    _endereco.dispose();
     super.dispose();
   }
 
@@ -43,7 +48,7 @@ class _BoasVindasScreenState extends State<BoasVindasScreen> {
       if (!_cadastro) {
         avisar(
           context,
-          'Ainda não há um perfil neste aparelho. Toque em Cadastrar.',
+          'Ainda não há um perfil neste aparelho. Toque em Criar conta.',
         );
         return;
       }
@@ -57,6 +62,8 @@ class _BoasVindasScreenState extends State<BoasVindasScreen> {
             nome: _nome.text.trim(),
             estabelecimento: _estabelecimento.text.trim(),
             email: _email.text.trim(),
+            telefone: _telefone.text.trim(),
+            endereco: _endereco.text.trim(),
           ),
         );
       }
@@ -128,24 +135,15 @@ class _BoasVindasScreenState extends State<BoasVindasScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (_cadastro) ...[
+              Text('Dados do dono', style: t.titleMedium),
+              const SizedBox(height: 8),
               TextFormField(
                 controller: _nome,
                 textCapitalization: TextCapitalization.words,
                 textInputAction: TextInputAction.next,
                 decoration: const InputDecoration(
-                  labelText: 'Seu nome',
+                  labelText: 'Nome do dono',
                   prefixIcon: Icon(Icons.person_outline),
-                ),
-                validator: _obrigatorio,
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _estabelecimento,
-                textCapitalization: TextCapitalization.words,
-                textInputAction: TextInputAction.next,
-                decoration: const InputDecoration(
-                  labelText: 'Nome do estabelecimento',
-                  prefixIcon: Icon(Icons.storefront_outlined),
                 ),
                 validator: _obrigatorio,
               ),
@@ -153,9 +151,44 @@ class _BoasVindasScreenState extends State<BoasVindasScreen> {
               TextFormField(
                 controller: _email,
                 keyboardType: TextInputType.emailAddress,
+                textInputAction: TextInputAction.next,
                 decoration: const InputDecoration(
-                  labelText: 'E-mail (opcional)',
+                  labelText: 'E-mail para contato',
                   prefixIcon: Icon(Icons.mail_outline),
+                ),
+                validator: validarEmail,
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _telefone,
+                inputFormatters: const [MascaraTelefone()],
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(
+                  labelText: 'Telefone com DDD',
+                  prefixIcon: Icon(Icons.phone_outlined),
+                ),
+                validator: validarTelefoneBrasileiro,
+              ),
+              const SizedBox(height: 20),
+              Text('Dados do estabelecimento', style: t.titleMedium),
+              const SizedBox(height: 8),
+              TextFormField(
+                controller: _estabelecimento,
+                textCapitalization: TextCapitalization.words,
+                textInputAction: TextInputAction.next,
+                decoration: const InputDecoration(
+                  labelText: 'Nome do mercado',
+                  prefixIcon: Icon(Icons.storefront_outlined),
+                ),
+                validator: _obrigatorio,
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _endereco,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: const InputDecoration(
+                  labelText: 'Endereço do mercado (opcional)',
+                  prefixIcon: Icon(Icons.place_outlined),
                 ),
               ),
               const SizedBox(height: 20),
@@ -204,7 +237,7 @@ class _BoasVindasScreenState extends State<BoasVindasScreen> {
                         }
                       },
                 icon: const Icon(Icons.person_add_outlined),
-                label: const Text('Cadastrar'),
+                label: const Text('Criar conta'),
               ),
               const SizedBox(height: 8),
               TextButton.icon(

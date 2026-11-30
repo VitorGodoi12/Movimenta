@@ -10,18 +10,43 @@ import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.speech.RecognizerIntent
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
 
 class MainActivity : FlutterActivity() {
+    private var vozPendente: MethodChannel.Result? = null
     private var fotoPendente: MethodChannel.Result? = null
     private var permissao: MethodChannel.Result? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         AlertasEstoque.criarCanal(this)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "movimenta/voz").setMethodCallHandler { call, result ->
+            if (call.method != "ditar") {
+                result.notImplemented()
+            } else if (vozPendente != null) {
+                result.error("ocupado", "O reconhecimento já está aberto.", null)
+            } else {
+                vozPendente = result
+                try {
+                    startActivityForResult(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                        putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR")
+                        putExtra(RecognizerIntent.EXTRA_PROMPT, "Diga o preço, a quantidade ou a validade")
+                        putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                    }, 103)
+                } catch (_: ActivityNotFoundException) {
+                    vozPendente = null
+                    result.error("indisponivel", "Não há reconhecimento de voz neste aparelho.", null)
+                } catch (_: SecurityException) {
+                    vozPendente = null
+                    result.error("permissao", "O reconhecimento de voz está sem permissão.", null)
+                }
+            }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "movimenta/perfil").setMethodCallHandler { call, result ->
             if (call.method != "escolherFoto") {
                 result.notImplemented()
@@ -75,6 +100,14 @@ class MainActivity : FlutterActivity() {
     @Deprecated("Retorno do seletor de arquivos do Android")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 103) {
+            val resposta = vozPendente
+            vozPendente = null
+            resposta?.success(if (resultCode == Activity.RESULT_OK)
+                data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+                else null)
+            return
+        }
         if (requestCode != 102) return
         val resposta = fotoPendente ?: return
         fotoPendente = null

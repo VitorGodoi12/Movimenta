@@ -197,6 +197,11 @@ class ProdutoDetalheScreen extends StatelessWidget {
                   color: context.cores.onSurfaceVariant,
                 ),
               ),
+              const SizedBox(height: 12),
+              Text(
+                'Loja: ${produto.saldoLoja} ${produto.unidade} · Estoque: ${produto.saldoEstoque} ${produto.unidade}',
+                style: t.titleMedium,
+              ),
               const SizedBox(height: 20),
               Aparecer(
                 child: Container(
@@ -322,11 +327,6 @@ class ProdutoDetalheScreen extends StatelessWidget {
                 rotulo: 'Valor em estoque',
                 valor: formatarPreco(produto.valorEmEstoque),
               ),
-              _Linha(
-                rotulo: 'Área',
-                valor:
-                    '${produto.saldoEstoque} em estoque · ${produto.saldoLoja} na loja',
-              ),
               _Linha(rotulo: 'Estoque mínimo', valor: '${produto.minimo}'),
               _Linha(
                 rotulo: 'Prateleira ou local',
@@ -341,7 +341,26 @@ class ProdutoDetalheScreen extends StatelessWidget {
                 valor: produto.codigoBarras ?? 'Não informado',
               ),
               const SizedBox(height: 24),
-              if (produto.lotes.isNotEmpty) ...[
+              if (produto.validadeSemContagem case final data?)
+                _Linha(
+                  rotulo: 'Validade do cadastro antigo',
+                  valor:
+                      '${formatarData(data)} · quantidade e local não informados',
+                ),
+              if (produto.posicoes case final posicoes?) ...[
+                if (posicoes.isNotEmpty)
+                  Text('Localizações e lotes', style: t.titleMedium),
+                for (final p in posicoes)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      '${p.local ?? 'Sem localização'} · ${p.quantidade} ${produto.unidade}',
+                    ),
+                    subtitle: Text(
+                      '${p.loja ? 'Loja' : 'Estoque'} · ${p.validade == null ? 'Sem validade informada' : 'Vence em ${formatarData(p.validade!)}'}',
+                    ),
+                  ),
+              ] else if (produto.lotes.isNotEmpty) ...[
                 Text('Lotes e validades', style: t.titleMedium),
                 for (final MapEntry(key: data, value: saldo)
                     in produto.lotes.entries)

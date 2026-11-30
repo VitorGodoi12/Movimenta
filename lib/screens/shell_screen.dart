@@ -1,3 +1,4 @@
+import 'package:stokio/screens/scanner/fluxo_scanner.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:stokio/screens/alertas/alertas_screen.dart';
@@ -57,7 +58,7 @@ class _ShellScreenState extends State<ShellScreen> {
               abrirMenu: () => _menu.currentState?.openDrawer(),
             ),
             const EstoqueScreen(loja: false),
-            const OperacoesScreen(),
+            const SizedBox.shrink(),
             const EstoqueScreen(loja: true),
             const _MaisScreen(),
           ],
@@ -73,7 +74,13 @@ class _ShellScreenState extends State<ShellScreen> {
                 indicatorColor: context.cores.primaryContainer,
                 height: 74,
                 selectedIndex: _indice,
-                onDestinationSelected: _ir,
+                onDestinationSelected: (indice) {
+                  if (indice == 2) {
+                    escanearEAbrir(context, lojaInicial: _indice == 3);
+                  } else {
+                    _ir(indice);
+                  }
+                },
                 destinations: const [
                   NavigationDestination(
                     icon: Icon(Icons.home_outlined),
@@ -88,7 +95,7 @@ class _ShellScreenState extends State<ShellScreen> {
                   NavigationDestination(
                     icon: _AtalhoLeitor(),
                     selectedIcon: _AtalhoLeitor(),
-                    label: 'Operações',
+                    label: 'Leitor',
                   ),
                   NavigationDestination(
                     icon: Icon(Icons.storefront_outlined),
@@ -172,6 +179,11 @@ class _MaisScreen extends StatelessWidget {
       (
         'Acompanhamento',
         [
+          (
+            Icons.swap_horiz_rounded,
+            'Operações',
+            () => abrir(const OperacoesScreen()),
+          ),
           (
             Icons.history_rounded,
             'Histórico e resumo',

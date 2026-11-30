@@ -2,6 +2,30 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:stokio/models/produto.dart';
 
 void main() {
+  test(
+    'Validade antiga sem contagem permanece visível e sem saldo inventado',
+    () {
+      final data = DateTime(2027, 3, 15);
+      final produto = Produto.fromJson({
+        'id': 'antigo',
+        'nome': 'Suco',
+        'categoria': 'Bebidas',
+        'quantidade': 20,
+        'saldoLoja': 7,
+        'minimo': 0,
+        'preco': 5,
+        'validade': data.toIso8601String(),
+      });
+      expect(produto.validadeSemContagem, data);
+      expect(produto.validade, data);
+      expect(produto.lotes, {null: 20});
+      expect(produto.saldoLoja, 7);
+      final reaberto = Produto.fromJson(produto.toJson());
+      expect(reaberto.validadeSemContagem, data);
+      expect(reaberto.lotes, {null: 20});
+    },
+  );
+
   test('Restaura a área e as validades sem mudar o saldo total', () {
     final primeira = DateTime(2027, 1, 10);
     final segunda = DateTime(2027, 1, 20);

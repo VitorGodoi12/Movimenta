@@ -1,3 +1,6 @@
+import 'package:stokio/models/distribuicao_produto.dart';
+import 'package:stokio/models/posicao_produto.dart';
+
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -18,6 +21,70 @@ void main() {
     await Armazenamento.iniciar();
     servico = EstoqueService();
     addTearDown(servico.dispose);
+  });
+
+  test('Coca-Cola mantém posições e validades após reabrir e registra só um ajuste', () async {
+    final d1 = DateTime(2027, 3, 15);
+    final d2 = DateTime(2027, 4, 15);
+    final distribuicao = DistribuicaoProduto([
+      const PosicaoProduto(loja: true, quantidade: 20),
+    ]);
+    const livre = (loja: true, local: null);
+    const geladeira = (loja: true, local: 'Geladeira');
+    expect(distribuicao.mover(livre, 'Geladeira', 10), isTrue);
+    expect(distribuicao.mover(livre, 'Prateleira', 5), isTrue);
+    expect(distribuicao.disponivel(livre), 5);
+    expect(distribuicao.datar(geladeira, d1, 6), isTrue);
+    expect(distribuicao.disponivel(geladeira, semValidade: true), 4);
+    expect(distribuicao.datar(geladeira, d2, 4), isTrue);
+    final produto = Produto(
+      id: 'coca',
+      nome: 'Coca-Cola',
+      categoria: 'Refrigerantes',
+      quantidade: 20,
+      minimo: 1,
+      preco: 8.50,
+      posicoes: distribuicao.posicoes,
+    );
+    servico.adicionar(produto);
+    expect(distribuicao.ajustarAutomaticamente(true, 18), isTrue);
+    servico.salvarDistribuicao(
+      produto,
+      distribuicao.posicoes,
+      saldoEstoqueAnterior: 0,
+      saldoLojaAnterior: 20,
+    );
+    servico.salvarDistribuicao(
+      produto,
+      distribuicao.posicoes,
+      saldoEstoqueAnterior: 0,
+      saldoLojaAnterior: 18,
+    );
+    await servico.salvar();
+    final reaberto = EstoqueService();
+    addTearDown(reaberto.dispose);
+    await reaberto.carregar();
+    final salvo = reaberto.produtos.single;
+    final posicoes = DistribuicaoProduto(salvo.posicoes!);
+    expect((salvo.saldoLoja, salvo.saldoEstoque), (18, 0));
+    expect(posicoes.disponivel(geladeira), 10);
+    expect(posicoes.disponivel((loja: true, local: 'Prateleira')), 5);
+    expect(posicoes.disponivel(livre), 3);
+    expect(salvo.lotes, {d1: 6, d2: 4, null: 8});
+    expect(
+      reaberto.historico
+          .where((m) => m.tipo == TipoMovimento.ajuste)
+          .single
+          .delta,
+      -2,
+    );
+    expect(posicoes.mover(geladeira, 'Prateleira', 3), isTrue);
+    expect(
+      posicoes.posicoes
+          .singleWhere((p) => p.local == 'Prateleira' && p.validade == d1)
+          .quantidade,
+      3,
+    );
   });
 
   test('Transfere nos dois sentidos sem alterar o total ou as validades', () {

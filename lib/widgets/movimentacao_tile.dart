@@ -56,6 +56,8 @@ class MovimentacaoTile extends StatelessWidget {
                     color: context.cores.onSurfaceVariant,
                   ),
                 ),
+                if (mov.responsavel case final responsavel?)
+                  Text(responsavel, style: t.bodySmall),
                 if (mov.pagamento case final pagamento?)
                   Text('Pagamento: $pagamento', style: t.bodySmall),
               ],

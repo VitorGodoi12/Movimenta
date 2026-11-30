@@ -1,4 +1,9 @@
-typedef LoteMercado = ({DateTime? validade, int quantidade, bool naLoja});
+typedef LoteMercado = ({
+  DateTime? validade,
+  int quantidade,
+  bool naLoja,
+  String? local,
+});
 
 class EntradaMercado {
   const EntradaMercado({
@@ -31,6 +36,7 @@ class EntradaMercado {
         {
           'quantidade': lote.quantidade,
           'validade': lote.validade?.toIso8601String(),
+          if (lote.local != null) 'local': lote.local,
           'destino': lote.naLoja ? 'loja' : 'estoque',
         },
     ],

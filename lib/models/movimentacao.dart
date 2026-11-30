@@ -1,3 +1,5 @@
+import 'package:stokio/models/posicao_produto.dart';
+
 enum TipoMovimento { entrada, saida, ajuste, cadastro, transferencia }
 
 class Motivos {
@@ -27,6 +29,9 @@ class Movimentacao {
     this.pagamento,
     this.deltaLoja,
     this.lotes = const {},
+    this.posicoesAntes,
+    this.posicoesDepois,
+    this.responsavel,
   }) : _produtoNome = produtoNome;
 
   final String id;
@@ -42,6 +47,9 @@ class Movimentacao {
   final String? pagamento;
   final int? deltaLoja;
   final Map<DateTime?, int> lotes;
+  final List<PosicaoProduto>? posicoesAntes;
+  final List<PosicaoProduto>? posicoesDepois;
+  final String? responsavel;
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -53,6 +61,11 @@ class Movimentacao {
     'motivo': motivo,
     'pagamento': pagamento,
     'deltaLoja': deltaLoja,
+    if (posicoesAntes != null)
+      'posicoesAntes': [for (final p in posicoesAntes!) p.toJson()],
+    if (posicoesDepois != null)
+      'posicoesDepois': [for (final p in posicoesDepois!) p.toJson()],
+    if (responsavel != null) 'responsavel': responsavel,
     'lotes': [
       for (final MapEntry(key: data, value: qtd) in lotes.entries)
         {'validade': data?.toIso8601String(), 'delta': qtd},
@@ -69,6 +82,13 @@ class Movimentacao {
     motivo: j['motivo'] as String?,
     pagamento: j['pagamento'] as String?,
     deltaLoja: (j['deltaLoja'] as num?)?.toInt(),
+    posicoesAntes: (j['posicoesAntes'] as List?)
+        ?.map((p) => PosicaoProduto.fromJson(p as Map<String, dynamic>))
+        .toList(),
+    posicoesDepois: (j['posicoesDepois'] as List?)
+        ?.map((p) => PosicaoProduto.fromJson(p as Map<String, dynamic>))
+        .toList(),
+    responsavel: j['responsavel'] as String?,
     lotes: {
       for (final lote in (j['lotes'] as List?) ?? const [])
         (lote['validade'] == null

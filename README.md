@@ -1,15 +1,15 @@
 # Movimenta
 
-Aplicativo Flutter para pequenos negócios acompanharem produtos, preços, validades e movimentações. O APK disponível no GitHub Releases guarda o estoque no aparelho. Ao abrir, toque em **Entrar** para abrir o perfil local ou em **Cadastrar** para criar o primeiro perfil. Se precisar recuperar os dados após reinstalar, use **Restaurar backup copiado** na tela de entrada.
+Aplicativo Flutter para pequenos negócios acompanharem produtos, preços, validades e movimentações. O APK disponível no GitHub Releases guarda o estoque no aparelho. Ao abrir, toque em **Entrar** para abrir o perfil local ou em **Criar conta** para criar o primeiro perfil. Se precisar recuperar os dados após reinstalar, use **Restaurar backup copiado** na tela de entrada.
 
 ## Usar no dia a dia
 
 - **Início** reúne os alertas e as ações rápidas. Toque no avatar para abrir o menu lateral e editar seu perfil.
 - **Estoque** e **Loja** mostram os saldos de cada área. Abra um produto para consultar preços, quantidades e validades.
-- **Operações** reúne o leitor, cadastro, entradas, saídas, vendas, compras, pedidos a fornecedores e calculadora. Para movimentar um produto ou adicioná-lo a uma venda, busque pelo nome, categoria ou código.
+- **Leitor** abre o scanner pelo botão central. **Mais → Operações** reúne entradas, saídas, vendas, compras, pedidos a fornecedores e calculadora. Para movimentar um produto ou adicioná-lo a uma venda, busque pelo nome, categoria ou código.
 - **Mais** dá acesso a histórico, inventário, exportação, configurações e backup. A aparência pode ser clara, escura ou seguir o aparelho.
 
-No cadastro, selecione Estoque, Loja ou ambos e preencha as quantidades de cada área. Informe a validade em DD/MM/AAAA ou pelo calendário. As entradas podem ter datas diferentes. Para saídas locais, o aplicativo consome os lotes que vencem primeiro.
+No cadastro, informe o saldo por área. Use **Mover para localização** para distribuir as unidades e **Adicionar validade** para atribuir datas às posições. Na edição, altere a quantidade atual e revise o ajuste antes de confirmar. A data aceita ano de dois ou quatro dígitos. As saídas usam os lotes que vencem primeiro no destino e na localização selecionados. As fotos de preço e validade pedem confirmação. O ditado usa o serviço de reconhecimento de voz disponível no Android.
 
 Para receber alertas do estoque local, abra **Mais → Configurações e backup → Ativar alertas sonoros** e use **Testar notificação**. A entrega segue as permissões e preferências de som do Android. Faça backups em **Mais → Configurações e backup**.
 

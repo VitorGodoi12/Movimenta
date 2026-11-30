@@ -1,3 +1,5 @@
+import 'package:stokio/utils/formatadores.dart';
+import 'package:stokio/utils/codigo_produto.dart';
 import 'package:flutter/material.dart';
 import 'package:stokio/models/produto.dart';
 import 'package:stokio/screens/estoque/importar_estoque_screen.dart';
@@ -12,7 +14,7 @@ import 'package:stokio/widgets/produto_tile.dart';
 import 'package:stokio/theme/app_theme.dart';
 import 'package:stokio/widgets/cartao_painel.dart';
 
-enum FiltroEstoque { todos, acabando, zerados, vencendo, emFalta }
+enum FiltroEstoque { todos, acabando, zerados, vencendo, vencidos, emFalta }
 
 enum _Ordem { nome, menorEstoque, validade }
 
@@ -34,6 +36,7 @@ class _EstoqueScreenState extends State<EstoqueScreen> {
   String _busca = '';
   late FiltroEstoque _filtro = widget.filtroInicial;
   String? _categoria;
+  String? _local;
   final _recolhidas = <String>{};
 
   String _nomeCategoria(Produto produto) =>
@@ -45,6 +48,7 @@ class _EstoqueScreenState extends State<EstoqueScreen> {
     FiltroEstoque.acabando => 'Acabando',
     FiltroEstoque.zerados => 'Zerados',
     FiltroEstoque.vencendo => 'Vencendo',
+    FiltroEstoque.vencidos => 'Vencidos',
     FiltroEstoque.emFalta => 'Em falta',
   };
 
@@ -55,9 +59,15 @@ class _EstoqueScreenState extends State<EstoqueScreen> {
   };
 
   bool _venceLogo(Produto p) {
-    if (p.quantidade <= 0) return false;
-    final s = p.situacaoValidade(perfil.diasAvisoValidade);
-    return s == SituacaoValidade.vencendo || s == SituacaoValidade.vencido;
+    final data = p.validadeEm(widget.loja);
+    if (data == null || p.quantidade <= 0) return false;
+    final dias = -diasDesde(data);
+    return dias >= 0 && dias <= perfil.diasAvisoValidade;
+  }
+
+  bool _vencido(Produto p) {
+    final data = p.validadeEm(widget.loja);
+    return p.quantidade > 0 && data != null && diasDesde(data) > 0;
   }
 
   List<Produto> _filtrar(List<Produto> todos) {
@@ -71,16 +81,23 @@ class _EstoqueScreenState extends State<EstoqueScreen> {
           p.nome.toLowerCase().contains(b) ||
           p.categoria.toLowerCase().contains(b) ||
           (p.codigoBarras ?? '').contains(b) ||
-          (p.local ?? '').toLowerCase().contains(b);
+          (eGtin(b) &&
+              chaveCodigoProduto(p.codigoBarras ?? '') ==
+                  chaveCodigoProduto(b)) ||
+          p
+              .localizacoesEm(widget.loja)
+              .any((local) => local.toLowerCase().contains(b));
       final okFiltro = switch (_filtro) {
         FiltroEstoque.todos => true,
         FiltroEstoque.acabando => p.situacao == SituacaoEstoque.baixo,
         FiltroEstoque.zerados => p.situacao == SituacaoEstoque.zerado,
         FiltroEstoque.vencendo => _venceLogo(p),
+        FiltroEstoque.vencidos => _vencido(p),
         FiltroEstoque.emFalta => p.situacao != SituacaoEstoque.normal,
       };
       return okBusca &&
           okFiltro &&
+          (_local == null || p.localizacoesEm(widget.loja).contains(_local)) &&
           (categoria == null || _nomeCategoria(p) == categoria);
     }).toList();
 
@@ -136,6 +153,12 @@ class _EstoqueScreenState extends State<EstoqueScreen> {
               },
             )
             .toList();
+        final locais =
+            produtos
+                .expand((p) => p.localizacoesEm(widget.loja))
+                .toSet()
+                .toList()
+              ..sort();
         final lista = _filtrar(produtos);
         final grupos = <String, List<Produto>>{};
         for (final produto in lista) {
@@ -220,7 +243,7 @@ class _EstoqueScreenState extends State<EstoqueScreen> {
                 ),
               ),
               SizedBox(
-                height: 40,
+                height: MediaQuery.textScalerOf(context).scale(16) + 30,
                 child: ListView(
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -228,6 +251,7 @@ class _EstoqueScreenState extends State<EstoqueScreen> {
                     for (final f in {
                       FiltroEstoque.todos,
                       FiltroEstoque.vencendo,
+                      FiltroEstoque.vencidos,
                       FiltroEstoque.emFalta,
                       if (_filtro == FiltroEstoque.acabando ||
                           _filtro == FiltroEstoque.zerados)
@@ -259,21 +283,45 @@ class _EstoqueScreenState extends State<EstoqueScreen> {
                   ],
                 ),
               ),
-              if (todasCategorias.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 20,
-                    vertical: 6,
-                  ),
-                  child: OutlinedButton.icon(
-                    icon: const Icon(Icons.category_outlined),
-                    label: Text(
-                      todasCategorias.contains(_categoria)
-                          ? _categoria!
-                          : 'Todas as categorias',
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    onPressed: () => _escolherCategoria(todasCategorias),
+              if (todasCategorias.isNotEmpty || locais.isNotEmpty)
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Row(
+                    children: [
+                      if (todasCategorias.isNotEmpty)
+                        ActionChip(
+                          avatar: const Icon(Icons.category_outlined, size: 18),
+                          label: Text(_categoria ?? 'Categorias'),
+                          onPressed: () => _escolherCategoria(todasCategorias),
+                        ),
+                      const SizedBox(width: 8),
+                      if (locais.isNotEmpty)
+                        PopupMenuButton<String>(
+                          tooltip: 'Filtrar por localização',
+                          onSelected: (v) => setState(() => _local = v),
+                          itemBuilder: (_) => [
+                            for (final l in locais)
+                              PopupMenuItem(value: l, child: Text(l)),
+                          ],
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Text(_local ?? 'Localizações'),
+                          ),
+                        ),
+                      if (_local != null ||
+                          _categoria != null ||
+                          _filtro != FiltroEstoque.todos)
+                        IconButton(
+                          tooltip: 'Limpar filtros',
+                          icon: const Icon(Icons.filter_alt_off_outlined),
+                          onPressed: () => setState(() {
+                            _local = null;
+                            _categoria = null;
+                            _filtro = FiltroEstoque.todos;
+                          }),
+                        ),
+                    ],
                   ),
                 ),
               Expanded(
@@ -338,6 +386,7 @@ class _EstoqueScreenState extends State<EstoqueScreen> {
                                         ProdutoTile(
                                           produto: produto,
                                           compacto: true,
+                                          loja: widget.loja,
                                           saldoVisivel: widget.loja == true
                                               ? produto.saldoLoja
                                               : widget.loja == false

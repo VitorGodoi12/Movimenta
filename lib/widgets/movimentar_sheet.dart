@@ -54,6 +54,7 @@ class _MovimentarSheetState extends State<_MovimentarSheet> {
       widget.motivoInicial ?? _motivoPadrao(widget.tipoInicial);
   DateTime? _validade;
   bool? _naLoja;
+  String? _local;
   final _form = GlobalKey<FormState>();
   String _embalagem = 'un';
   final _quantidade = TextEditingController();
@@ -87,6 +88,7 @@ class _MovimentarSheetState extends State<_MovimentarSheet> {
     setState(() {
       _produto = produto;
       _embalagem = 'un';
+      _local = null;
       _erro = null;
     });
   }
@@ -124,11 +126,18 @@ class _MovimentarSheetState extends State<_MovimentarSheet> {
       );
       return;
     }
-    final saldo = switch (_naLoja) {
+    final saldoArea = switch (_naLoja) {
       true => p.saldoLoja,
       false => p.saldoEstoque,
       null => p.quantidade,
     };
+    final saldo = _local == null
+        ? saldoArea
+        : (p.posicoes ?? [])
+              .where(
+                (posicao) => posicao.loja == _naLoja && posicao.local == _local,
+              )
+              .fold(0, (total, posicao) => total + posicao.quantidade);
     if (_tipo == TipoMovimento.saida && qtd > saldo) {
       setState(() => _erro = 'Só há $saldo ${p.unidade} no local selecionado.');
       return;
@@ -141,6 +150,7 @@ class _MovimentarSheetState extends State<_MovimentarSheet> {
       motivo: _motivo,
       validade: _tipo == TipoMovimento.entrada ? _validade : null,
       naLoja: ajuste ? null : _naLoja,
+      local: ajuste ? null : _local,
     );
 
     final texto = mov == null
@@ -339,7 +349,28 @@ class _MovimentarSheetState extends State<_MovimentarSheet> {
                   DropdownMenuItem(value: false, child: Text('Estoque')),
                   DropdownMenuItem(value: true, child: Text('Loja')),
                 ],
-                onChanged: (valor) => setState(() => _naLoja = valor),
+                onChanged: (valor) => setState(() {
+                  _naLoja = valor;
+                  _local = null;
+                }),
+              ),
+            ],
+            if (!ajuste && _naLoja != null && _produto?.posicoes != null) ...[
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                key: ValueKey((_produto!.id, _naLoja)),
+                initialValue: _local ?? '',
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Localização'),
+                items: [
+                  const DropdownMenuItem(value: '', child: Text('Automática')),
+                  for (final nome in _produto!.localizacoesEm(_naLoja))
+                    if (_produto!.posicoes!.any(
+                      (p) => p.loja == _naLoja && p.local == nome,
+                    ))
+                      DropdownMenuItem(value: nome, child: Text(nome)),
+                ],
+                onChanged: (v) => setState(() => _local = v == '' ? null : v),
               ),
             ],
             if (_tipo == TipoMovimento.entrada) ...[

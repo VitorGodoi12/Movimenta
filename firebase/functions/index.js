@@ -48,7 +48,7 @@ function gerente(perfil) {
 function dadosPessoais(req) {
   const auth = sessao(req);
   const telefone = texto(req.data.telefone, 24).replace(/\D/g, '');
-  if (!/^\d{11}$/.test(telefone)) falhar('invalid-argument', 'Informe telefone com DDD e 11 dígitos.');
+  if (!/^\d{10,11}$/.test(telefone)) falhar('invalid-argument', 'Informe telefone com DDD e 10 ou 11 dígitos.');
   return { nome: texto(req.data.nome, 100), telefone, email: texto(auth.token.email, 254) };
 }
 
@@ -64,6 +64,8 @@ exports.criarMercado = onCall(async (req) => {
   const dados = dadosPessoais(req);
   const nome = texto(req.data.mercado, 120);
   const endereco = texto(req.data.endereco, 250, true);
+  const emailContato = texto(req.data.emailContato, 254, true) || dados.email;
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(emailContato)) falhar('invalid-argument', 'E-mail de contato inválido.');
   const mercado = mercados.doc(uid);
   for (let tentativa = 0; tentativa < 8; tentativa++) {
     const codigo = 'MKT-' + randomBytes(2).toString('hex').toUpperCase();
@@ -78,7 +80,7 @@ exports.criarMercado = onCall(async (req) => {
       }
       if (usuario.exists || existente.exists || dono.exists) falhar('failed-precondition', 'Já existe um vínculo para esta conta.');
       if (ocupado.exists) return null;
-      tx.create(mercado, { nome, endereco, codigoConvite: codigo, criadoPor: uid, criadoEm: FieldValue.serverTimestamp() });
+      tx.create(mercado, { nome, endereco, emailContato, codigoConvite: codigo, criadoPor: uid, criadoEm: FieldValue.serverTimestamp() });
       tx.create(convite, { mercadoId: mercado.id });
       tx.create(indice, { mercadoId: mercado.id });
       tx.create(users.doc(uid), { ...dados, mercadoId: mercado.id, cargo: 'dono', status: 'ativo' });
@@ -170,7 +172,7 @@ exports.confirmarEntrada = onCall(async (req) => {
       if (!Number.isFinite(data.valueOf())) falhar('invalid-argument', 'Validade inválida.');
       validade = Timestamp.fromDate(data);
     }
-    return { quantidade: lote.quantidade, destino: lote.destino, validade };
+    return { quantidade: lote.quantidade, destino: lote.destino, validade, local: texto(lote.local, 48, true) || null };
   });
   return db.runTransaction(async (tx) => {
     const mercadoId = gerente((await tx.get(users.doc(uid))).data());
@@ -185,6 +187,15 @@ exports.confirmarEntrada = onCall(async (req) => {
     }
     const catalogo = chave && /^\d{14}$/.test(chave) ? db.collection('catalogo_produtos').doc(chave) : null;
     const novoGlobal = catalogo && dados.publicarNoCatalogo === true && !(await tx.get(catalogo)).exists;
+    const locaisLoja = [...new Set(lotes.filter(l => l.destino === 'loja' && l.local).map(l => l.local))];
+    const locaisEstoque = [...new Set(lotes.filter(l => l.destino === 'estoque' && l.local).map(l => l.local))];
+    if (locaisLoja.length || locaisEstoque.length) {
+      const locais = (await tx.get(mercado)).data();
+      tx.update(mercado, {
+        locaisLoja: [...new Set([...(locais.locaisLoja ?? []), ...locaisLoja])].slice(-100),
+        locaisEstoque: [...new Set([...(locais.locaisEstoque ?? []), ...locaisEstoque])].slice(-100),
+      });
+    }
     const total = lotes.reduce((soma, l) => soma + l.quantidade, 0);
     tx.set(produto, {
       codigoBarras: codigo,
@@ -204,5 +215,63 @@ exports.confirmarEntrada = onCall(async (req) => {
     if (novoGlobal) tx.create(catalogo, { codigoBarras: chave, nome, categoria, fonte: 'Confirmação de mercado' });
     tx.create(entrada, { produtoId, uid, criadoEm: FieldValue.serverTimestamp() });
     return { produtoId };
+  });
+});
+
+
+exports.corrigirSaldo = onCall(async (req) => {
+  const { uid } = sessao(req);
+  const { destino, anterior, novo } = req.data;
+  const produtoId = id(req.data.produtoId);
+  const ajusteId = id(req.data.ajusteId);
+  const loteId = req.data.loteId ? id(req.data.loteId) : null;
+  if (!['loja', 'estoque'].includes(destino) ||
+      ![anterior, novo].every(n => Number.isInteger(n) && n >= 0 && n <= 999999999)) {
+    falhar('invalid-argument', 'Confira a quantidade e o destino.');
+  }
+  return db.runTransaction(async (tx) => {
+    const membro = (await tx.get(users.doc(uid))).data();
+    const mercadoId = gerente(membro);
+    if (mercadoId !== req.data.mercadoId) falhar('permission-denied', 'Vínculo alterado.');
+    const produto = mercados.doc(mercadoId).collection('produtos').doc(produtoId);
+    const registro = produto.collection('ajustes').doc(ajusteId);
+    const [ficha, repetido] = await tx.getAll(produto, registro);
+    if (!ficha.exists) falhar('not-found', 'Produto indisponível.');
+    if (repetido.exists) return { saldo: repetido.data().novo };
+    const colecao = produto.collection('lotes');
+    const lotes = await tx.get(colecao.where('destino', '==', destino));
+    const atual = lotes.docs.reduce((total, lote) => total + lote.data().quantidade, 0);
+    if (atual !== anterior) falhar('aborted', 'O saldo mudou para ' + atual + '. Revise a correção.');
+    const delta = novo - atual;
+    if (!delta) return { saldo: atual };
+    const timestamp = FieldValue.serverTimestamp();
+    if (delta > 0) {
+      tx.create(colecao.doc(), {
+        quantidade: delta, destino, local: null, validade: null,
+        adicionadoPor: uid, atualizadoEm: timestamp,
+      });
+    } else {
+      const escolhidos = lotes.docs.filter(lote => {
+        const dados = lote.data();
+        return loteId ? lote.id === loteId : !dados.local && !dados.validade;
+      });
+      let resto = -delta;
+      for (const lote of escolhidos) {
+        const quantidade = lote.data().quantidade;
+        const retirar = Math.min(resto, quantidade);
+        if (retirar === 0) break;
+        if (retirar === quantidade) tx.delete(lote.ref);
+        else tx.update(lote.ref, { quantidade: quantidade - retirar, atualizadoEm: timestamp });
+        resto -= retirar;
+      }
+      if (resto) falhar('failed-precondition', 'A posição selecionada não tem unidades suficientes.');
+    }
+    tx.update(produto, {
+      quantidade: ficha.data().quantidade + delta,
+      ...(destino === 'loja' ? { naLoja: novo > 0 } : {}),
+      atualizadoEm: timestamp,
+    });
+    tx.create(registro, { uid, responsavel: membro.nome, destino, anterior: atual, novo, delta, loteId, data: timestamp });
+    return { saldo: novo };
   });
 });

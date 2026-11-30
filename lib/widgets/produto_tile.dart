@@ -14,6 +14,7 @@ class ProdutoTile extends StatelessWidget {
     this.acao,
     this.compacto = false,
     this.saldoVisivel,
+    this.loja,
   });
 
   final Produto produto;
@@ -21,17 +22,23 @@ class ProdutoTile extends StatelessWidget {
   final Widget? acao;
   final bool compacto;
   final int? saldoVisivel;
+  final bool? loja;
 
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     final quantidade = saldoVisivel ?? produto.quantidade;
-    final validade = produto.validade;
+    final validade = produto.validadeEm(loja);
+    final dias = validade == null ? null : -diasDesde(validade);
     // Produto sem estoque não precisa de alerta de validade.
-    final situacaoValidade = produto.quantidade > 0
-        ? produto.situacaoValidade(perfil.diasAvisoValidade)
-        : SituacaoValidade.ok;
-    final local = (produto.local ?? '').trim();
+    final situacaoValidade = switch (dias) {
+      null => SituacaoValidade.semData,
+      < 0 => SituacaoValidade.vencido,
+      final dias when dias <= perfil.diasAvisoValidade =>
+        SituacaoValidade.vencendo,
+      _ => SituacaoValidade.ok,
+    };
+    final local = produto.localizacoesEm(loja).join(' · ');
     final detalhe = [
       if (local.isNotEmpty) local,
       if (produto.unidadesPorCaixa > 0)
@@ -224,10 +231,7 @@ class ProdutoTile extends StatelessWidget {
                         ),
                       ),
                     ),
-                    SeloValidade(
-                      situacao: situacaoValidade,
-                      dias: produto.diasParaVencer,
-                    ),
+                    SeloValidade(situacao: situacaoValidade, dias: dias),
                   ],
                 ),
               ],

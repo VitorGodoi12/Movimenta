@@ -1,10 +1,18 @@
+import 'package:stokio/screens/estoque/produto_detalhe_screen.dart';
+import 'package:stokio/widgets/seletor_produto.dart';
+import 'package:stokio/utils/ditado_produto.dart';
+import 'package:stokio/widgets/conferir_foto.dart';
+
+import 'dart:convert';
+
+import 'package:stokio/models/distribuicao_produto.dart';
+import 'package:stokio/widgets/distribuir_produto.dart';
+import 'package:stokio/utils/entrada_rapida.dart';
 import 'package:stokio/models/entrada_mercado.dart';
 import 'package:stokio/models/foto_cadastro.dart';
 import 'package:stokio/models/movimentacao.dart';
 import 'package:stokio/screens/estoque/catalogo_produtos_screen.dart';
-import 'package:stokio/services/leitura_foto.dart';
 import 'package:stokio/utils/formatadores.dart';
-import 'package:stokio/widgets/ficha_fotos.dart';
 import 'package:stokio/widgets/cartao_painel.dart';
 import 'package:stokio/utils/codigo_produto.dart';
 import 'package:flutter/material.dart';
@@ -17,7 +25,6 @@ import 'package:stokio/services/open_food_facts_web.dart'
     if (dart.library.io) 'package:stokio/services/open_food_facts.dart';
 import 'package:stokio/services/categorias_mercado.dart';
 import 'package:stokio/theme/app_theme.dart';
-import 'package:stokio/widgets/campo_data.dart';
 import 'package:stokio/widgets/buscar_catalogo.dart';
 
 typedef ProdutoDoMercado = ({
@@ -35,12 +42,14 @@ class ProdutoFormScreen extends StatefulWidget {
     this.produto,
     this.confirmarMercado,
     this.buscarProdutoMercado,
+    this.locaisMercado = const {},
     this.codigoInicial,
     this.vincularProduto,
     this.lojaInicial = false,
   });
 
   final bool lojaInicial;
+  final Map<bool, List<String>> locaisMercado;
   final Produto? produto;
   final Future<ProdutoDoMercado?> Function(String)? buscarProdutoMercado;
   final Future<bool> Function(EntradaMercado)? confirmarMercado;
@@ -61,7 +70,6 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
   bool _buscandoCatalogo = false;
   String _fonteCatalogo = 'Catálogo local';
   int _consultaCatalogo = 0;
-  FotoCadastro? _fotoPreco;
   bool _lendoFoto = false;
   bool _salvandoFicha = false;
   bool _publicarCatalogo = false;
@@ -76,6 +84,14 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
   @override
   void initState() {
     super.initState();
+    _sincronizarDistribuicao();
+    _lotesOriginais = _estadoLotes(widget.produto);
+    _lojaAnterior = widget.produto?.saldoLoja ?? 0;
+    _estoqueAnterior = widget.produto?.saldoEstoque ?? 0;
+    _rascunhoInicial = _estadoRascunho();
+    for (final campo in _controles) {
+      campo.addListener(_revisarRascunho);
+    }
     if (widget.produto == null && _codigo.text.isNotEmpty) {
       _consultarCatalogo(_codigo.text, online: true);
     }
@@ -258,8 +274,6 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
   late final _quantidadeLoja = TextEditingController(
     text: widget.produto?.saldoLoja.toString(),
   );
-  DateTime? _validadeInicial;
-  bool _semValidade = false;
   late final _minimo = TextEditingController(
     text: widget.produto == null ? '' : '${widget.produto!.minimo}',
   );
@@ -303,10 +317,97 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
               widget.produto!.naLoja && widget.produto!.quantidade == 0)
       true,
   };
-  late final _lotes = [
-    for (final lote in (widget.produto?.lotes ?? <DateTime?, int>{}).entries)
-      if (lote.key != null) _LoteEditavel(lote.key, lote.value),
+  late final _posicoesOriginais = widget.produto?.posicoesEditaveis();
+  late final _distribuicao = DistribuicaoProduto(
+    _posicoesOriginais ?? const [],
+  );
+  bool get _legadoAmbiguo => _editando && _posicoesOriginais == null;
+  late final int _lojaAnterior;
+  late final int _estoqueAnterior;
+  late final String _lotesOriginais;
+  String _estadoLotes(Produto? produto) => jsonEncode([
+    produto?.posicoes,
+    produto?.lotes.entries
+        .map((e) => [e.key?.toIso8601String(), e.value])
+        .toList(),
+  ]);
+
+  late final String _rascunhoInicial;
+  bool _confirmandoSaida = false;
+
+  List<TextEditingController> get _controles => [
+    _nome,
+    _categoria,
+    _codigo,
+    _quantidade,
+    _quantidadeLoja,
+    _minimo,
+    _unidade,
+    _caixa,
+    _fardo,
+    _local,
+    _preco,
+    _custo,
   ];
+
+  String _estadoRascunho() => jsonEncode([
+    for (final controle in _controles) controle.text,
+    _areas.toList(),
+    _distribuicao.posicoes,
+    _fornecedorId,
+    _publicarCatalogo,
+  ]);
+
+  void _revisarRascunho() {
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _revisarSaida() async {
+    if (_confirmandoSaida) return;
+    _confirmandoSaida = true;
+    final descartar = await showDialog<bool>(
+      context: context,
+      builder: (dialogo) => AlertDialog(
+        title: const Text('Descartar alterações?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogo, false),
+            child: const Text('Continuar editando'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogo, true),
+            child: const Text('Descartar'),
+          ),
+        ],
+      ),
+    );
+    _confirmandoSaida = false;
+    if (descartar == true && mounted) Navigator.pop(context);
+  }
+
+  final _saldoRascunho = <bool, int>{};
+
+  Map<bool, int> get _saldos => {
+    for (final area in _areas)
+      area: int.tryParse((area ? _quantidadeLoja : _quantidade).text) ?? 0,
+  };
+
+  void _sincronizarDistribuicao() {
+    if (_legadoAmbiguo) return;
+    for (final area in [false, true]) {
+      final saldo = _saldos[area] ?? 0;
+      if (_saldoRascunho[area] == saldo) continue;
+      _saldoRascunho[area] = saldo;
+      _distribuicao.ajustarAutomaticamente(area, saldo);
+    }
+  }
+
+  String _resumoAjuste(bool loja, int novo) {
+    final anterior = loja ? _lojaAnterior : _estoqueAnterior;
+    final diferenca = novo - anterior;
+    return '${loja ? 'Loja' : 'Estoque'}: $anterior → $novo unidades (ajuste de ${diferenca > 0 ? '+' : '−'}${diferenca.abs()})';
+  }
+
   late String? _fornecedorId = widget.produto?.fornecedorId;
 
   bool get _editando => widget.produto != null;
@@ -340,8 +441,7 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
     return int.tryParse(v.trim()) == null ? 'Use só números.' : null;
   }
 
-  double? _lerValor(String? v) =>
-      double.tryParse((v ?? '').trim().replaceAll(',', '.'));
+  double? _lerValor(String? v) => lerReais(v ?? '');
 
   String? _valor(String? v) {
     if (v == null || v.trim().isEmpty) return 'Preencha este campo.';
@@ -421,6 +521,23 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
     );
   }
 
+  Future<void> _abrirCadastrado() async {
+    final codigo = codigoDeProduto(_codigo.text);
+    final existente = codigo == null ? null : estoque.porCodigo(codigo);
+    final produto =
+        existente ??
+        await selecionarProduto(
+          context,
+          estoque.produtos,
+          titulo: 'Produtos cadastrados',
+        );
+    if (!mounted || produto == null) return;
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(builder: (_) => ProdutoDetalheScreen(produto: produto)),
+    );
+  }
+
   Future<void> _abrirCatalogo([String busca = '']) async {
     final produto = await Navigator.push(
       context,
@@ -486,36 +603,100 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
     if (!mounted) return;
     setState(() {
       alvo.text = (volumes * fator).toString();
+      _sincronizarDistribuicao();
       _unidade.text = 'un';
     });
+  }
+
+  DateTime? _validadeSugerida;
+  bool _ouvindo = false;
+
+  Future<void> _ditar() async {
+    if (_ouvindo) return;
+    setState(() => _ouvindo = true);
+    String? transcricao;
+    try {
+      transcricao = await const MethodChannel('movimenta/voz')
+          .invokeMethod<String>('ditar');
+    } on PlatformException catch (erro) {
+      if (mounted)
+        _aviso(
+          erro.message ??
+              'Reconhecimento de voz indisponível. Digite os dados.',
+        );
+    } on MissingPluginException {
+      if (mounted) _aviso('Reconhecimento de voz indisponível neste aparelho.');
+    } finally {
+      if (mounted) setState(() => _ouvindo = false);
+    }
+    if (!mounted || transcricao == null || transcricao.trim().isEmpty) return;
+    final (preco: preco, quantidade: quantidade, validade: validade) =
+        interpretarDitado(transcricao);
+    if (preco == null && quantidade == null && validade == null) {
+      _aviso(
+        'Não consegui identificar os campos. Diga preço, quantidade ou validade.',
+      );
+      return;
+    }
+    final campos = [
+      if (preco != null) 'Preço de venda: ${formatarPreco(preco)}',
+      if (quantidade != null) 'Quantidade: $quantidade',
+      if (validade != null)
+        'Validade: ${formatarData(validade)}. Escolha o lote em Adicionar validade.',
+    ];
+    final confirmar = await showDialog<bool>(
+      context: context,
+      builder: (dialogo) => AlertDialog(
+        title: const Text('Conferir ditado'),
+        scrollable: true,
+        content: Text(campos.join('\n')),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogo, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogo, true),
+            child: const Text('Aplicar'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmar != true) return;
+    final area = quantidade == null
+        ? null
+        : _areas.length == 1
+        ? _areas.single
+        : await _escolher('Destino das unidades', [
+            false,
+            true,
+          ], (v) => v ? 'Loja' : 'Estoque');
+    if (!mounted || (quantidade != null && area == null)) return;
+    setState(() {
+      if (preco != null) _preco.text = _dinheiro(preco);
+      if (quantidade != null)
+        (area == true ? _quantidadeLoja : _quantidade).text = '$quantidade';
+      if (validade != null) _validadeSugerida = validade;
+      _sincronizarDistribuicao();
+    });
+    if (validade != null)
+      _aviso(
+        'Abra Adicionar validade para escolher a posição e confirmar a data.',
+      );
   }
 
   Future<void> _fotografarPreco() async {
     if (_lendoFoto) return;
     setState(() => _lendoFoto = true);
     try {
-      final foto = await LeituraFoto.capturarPreco();
-      if (!mounted || foto == null) return;
-      setState(() => _fotoPreco = foto);
-      final precos = foto.precos;
-      if (precos.isEmpty) {
-        _aviso('Preço ilegível. Tire outra foto ou digite o valor.');
-        return;
-      }
-      final preco = await _escolher(
-        'Conferir preço de venda',
-        precos,
-        (p) => formatarPreco(p.valor) + ' · ' + p.trecho,
-        foto: foto,
+      final preco = await conferirFoto<PrecoLido>(
+        context,
+        tipo: 'preço',
+        interpretar: (foto) => foto.precos,
+        rotulo: (p) => '${formatarPreco(p.valor)} · ${p.trecho}',
       );
-      if (mounted && preco != null) {
+      if (mounted && preco != null)
         setState(() => _preco.text = _dinheiro(preco.valor));
-      }
-    } on Exception {
-      if (mounted)
-        _aviso(
-          'Não foi possível ler o preço. Tente outra foto ou digite o valor.',
-        );
     } finally {
       if (mounted) setState(() => _lendoFoto = false);
     }
@@ -548,58 +729,74 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
     final saldoLoja = naLoja ? int.parse(_quantidadeLoja.text.trim()) : 0;
     final saldoEstoque = noEstoque ? int.parse(_quantidade.text.trim()) : 0;
     final total = saldoLoja + saldoEstoque;
-    if (_editando && total != widget.produto!.quantidade) {
+    final atual = widget.produto;
+    if (atual != null &&
+        (atual.saldoLoja != _lojaAnterior ||
+            atual.saldoEstoque != _estoqueAnterior ||
+            _estadoLotes(atual) != _lotesOriginais)) {
+      _aviso('O saldo mudou. Reabra o cadastro para revisar o saldo atual.');
+      return;
+    }
+    if (_legadoAmbiguo &&
+        (saldoLoja != _lojaAnterior || saldoEstoque != _estoqueAnterior)) {
       _aviso(
-        'Mantenha o saldo total para transferir. Use Entrada ou Saída para mudar a quantidade.',
+        'Os lotes antigos deste produto não indicam em qual área estão. Use Registrar movimentação para ajustar o saldo.',
       );
       return;
     }
-    if (!_editando && !_semValidade && _validadeInicial == null) {
-      _aviso('Informe a validade ou marque que o produto não tem validade.');
+    _sincronizarDistribuicao();
+    if (!_legadoAmbiguo &&
+        (_distribuicao.total(false) != saldoEstoque ||
+            _distribuicao.total(true) != saldoLoja)) {
+      _aviso('Confira a quantidade retirada de cada posição antes de salvar.');
       return;
     }
-    final lotes = <DateTime?, int>{};
-    var semData = total;
-    for (final lote in _lotes) {
-      if (lote.data == null ||
-          lote.quantidade <= 0 ||
-          lote.quantidade > semData) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Informe a data e a quantidade de cada lote. A soma dos lotes deve caber no saldo.',
-            ),
+    if (_editando &&
+        (saldoLoja != _lojaAnterior || saldoEstoque != _estoqueAnterior)) {
+      final ajustes = [
+        if (saldoLoja != _lojaAnterior) _resumoAjuste(true, saldoLoja),
+        if (saldoEstoque != _estoqueAnterior)
+          _resumoAjuste(false, saldoEstoque),
+      ];
+      setState(() => _salvandoFicha = true);
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (dialogo) => AlertDialog(
+          title: const Text('Confirmar ajuste de saldo'),
+          content: Text(
+            '${ajustes.join('\n')}\n\nConfira a distribuição e as validades antes de confirmar.',
           ),
-        );
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogo, false),
+              child: const Text('Revisar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogo, true),
+              child: const Text('Confirmar ajuste'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted) return;
+      setState(() => _salvandoFicha = false);
+      if (ok != true) return;
+      if (atual!.saldoLoja != _lojaAnterior ||
+          atual.saldoEstoque != _estoqueAnterior ||
+          _estadoLotes(atual) != _lotesOriginais) {
+        _aviso('O saldo mudou. Reabra o cadastro antes de confirmar.');
         return;
       }
-      lotes.update(
-        lote.data,
-        (saldo) => saldo + lote.quantidade,
-        ifAbsent: () => lote.quantidade,
-      );
-      semData -= lote.quantidade;
     }
-    if (semData > 0) {
-      final data = _editando || _semValidade ? null : _validadeInicial;
-      lotes.update(data, (saldo) => saldo + semData, ifAbsent: () => semData);
-    }
-
-    var restanteLoja = saldoLoja;
-    final entradas = <LoteMercado>[];
-    for (final lote in lotes.entries) {
-      final naLoja = lote.value < restanteLoja ? lote.value : restanteLoja;
-      if (naLoja > 0)
-        entradas.add((validade: lote.key, quantidade: naLoja, naLoja: true));
-      final noEstoque = lote.value - naLoja;
-      if (noEstoque > 0)
-        entradas.add((
-          validade: lote.key,
-          quantidade: noEstoque,
-          naLoja: false,
-        ));
-      restanteLoja -= naLoja;
-    }
+    final entradas = <LoteMercado>[
+      for (final p in _distribuicao.posicoes)
+        (
+          validade: p.validade,
+          quantidade: p.quantidade,
+          naLoja: p.loja,
+          local: p.local,
+        ),
+    ];
     if (widget.confirmarMercado case final confirmar?) {
       if (entradas.isEmpty) {
         _aviso('Informe a quantidade da entrada.');
@@ -646,6 +843,10 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
         );
         return;
       }
+      if (anterior.posicoes == null) {
+        final posicoes = anterior.posicoesEditaveis();
+        if (posicoes != null) anterior.definirPosicoes(posicoes);
+      }
       for (final entrada in entradas) {
         estoque.movimentar(
           anterior,
@@ -653,6 +854,7 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
           entrada.quantidade,
           validade: entrada.validade,
           naLoja: entrada.naLoja,
+          local: entrada.local,
           motivo: Motivos.compra,
         );
       }
@@ -671,11 +873,18 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
         ..preco = preco
         ..custo = custo
         ..codigoBarras = codigo
-        ..definirLotes(lotes)
-        ..distribuirSaldo(saldoLoja, preferirLoja: naLoja && !noEstoque)
         ..local = local
         ..fornecedorId = _fornecedorId;
-      estoque.salvarAlteracoes(p);
+      if (_legadoAmbiguo) {
+        estoque.salvarAlteracoes(p);
+      } else {
+        estoque.salvarDistribuicao(
+          p,
+          _distribuicao.posicoes,
+          saldoLojaAnterior: _lojaAnterior,
+          saldoEstoqueAnterior: _estoqueAnterior,
+        );
+      }
     } else {
       estoque.adicionar(
         Produto(
@@ -690,7 +899,7 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
           unidadesPorCaixa: int.tryParse(_caixa.text.trim()) ?? 0,
           unidadesPorFardo: int.tryParse(_fardo.text.trim()) ?? 0,
           codigoBarras: codigo,
-          lotes: lotes,
+          posicoes: _distribuicao.posicoes,
           naLoja: naLoja,
           saldoLoja: saldoLoja,
           local: local,
@@ -740,7 +949,7 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
         ),
       ),
     );
-    return Scaffold(
+    final tela = Scaffold(
       appBar: AppBar(
         title: Text(_editando ? 'Editar produto' : 'Novo produto'),
       ),
@@ -765,15 +974,34 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              secao(Icons.document_scanner_outlined, 'Preencher ficha', [
-                FichaFotos(
-                  fotoPreco: _fotoPreco,
-                  ocupado: _lendoFoto,
-                  capturarPreco: _fotografarPreco,
-                  catalogo: _abrirCatalogo,
-                  bipar: _escanear,
-                ),
-              ]),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: _ouvindo ? null : _ditar,
+                    icon: const Icon(Icons.mic_none),
+                    label: Text(_ouvindo ? 'Ouvindo…' : 'Preencher por voz'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: _escanear,
+                    icon: const Icon(Icons.qr_code_scanner),
+                    label: const Text('Ler código'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: _abrirCatalogo,
+                    icon: const Icon(Icons.search),
+                    label: const Text('Buscar no catálogo'),
+                  ),
+                  if (!_editando &&
+                      widget.confirmarMercado == null &&
+                      estoque.produtos.isNotEmpty)
+                    TextButton(
+                      onPressed: _abrirCadastrado,
+                      child: const Text('Abrir produto cadastrado'),
+                    ),
+                ],
+              ),
               secao(Icons.inventory_2_outlined, 'Identificação', [
                 TextFormField(
                   controller: _codigo,
@@ -949,6 +1177,34 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
                     ),
                   ),
               ]),
+              secao(Icons.sell_outlined, 'Preços', [
+                TextFormField(
+                  controller: _preco,
+                  keyboardType: decimal,
+                  inputFormatters: const [MascaraReais()],
+                  decoration: InputDecoration(
+                    labelText: 'Preço de venda',
+                    prefixText: 'R\$ ',
+                    suffixIcon: IconButton(
+                      tooltip: 'Fotografar preço',
+                      icon: const Icon(Icons.camera_alt_outlined),
+                      onPressed: _lendoFoto ? null : _fotografarPreco,
+                    ),
+                  ),
+                  validator: _valor,
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _custo,
+                  keyboardType: decimal,
+                  inputFormatters: const [MascaraReais()],
+                  decoration: const InputDecoration(
+                    labelText: 'Preço de compra',
+                    prefixText: 'R\$ ',
+                  ),
+                  validator: _editando ? _valorOpcional : _valor,
+                ),
+              ]),
               secao(Icons.swap_horiz_rounded, 'Quantidades e destino', [
                 if (!_editando)
                   TextButton.icon(
@@ -974,12 +1230,7 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
                   selected: _areas,
                   onSelectionChanged: (areas) => setState(() {
                     _areas = areas;
-                    if (_editando && areas.length == 1) {
-                      final campo = areas.single
-                          ? _quantidadeLoja
-                          : _quantidade;
-                      campo.text = widget.produto!.quantidade.toString();
-                    }
+                    _sincronizarDistribuicao();
                   }),
                 ),
                 const SizedBox(height: 12),
@@ -1004,7 +1255,19 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
                         controller: controle,
                         keyboardType: TextInputType.number,
                         inputFormatters: apenasNumeros,
-                        decoration: InputDecoration(labelText: rotulo),
+                        decoration: InputDecoration(
+                          labelText: _editando
+                              ? 'Quantidade atual · ${area ? 'Loja' : 'Estoque'}'
+                              : rotulo,
+                          helperText:
+                              _editando &&
+                                  (_saldos[area] ?? 0) !=
+                                      (area ? _lojaAnterior : _estoqueAnterior)
+                              ? _resumoAjuste(area, _saldos[area] ?? 0)
+                              : null,
+                          helperMaxLines: 3,
+                        ),
+                        onChanged: (_) => setState(_sincronizarDistribuicao),
                         validator: _inteiro,
                       ),
                     ),
@@ -1091,107 +1354,25 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
                 ),
                 const SizedBox(height: 12),
               ]),
-              secao(Icons.event_outlined, 'Lotes e validades', [
-                if (!_editando) ...[
-                  CheckboxListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Produto sem validade'),
-                    value: _semValidade,
-                    onChanged: (valor) =>
-                        setState(() => _semValidade = valor ?? false),
-                  ),
-                  if (!_semValidade)
-                    CampoData(
-                      rotulo: 'Validade principal',
-                      valor: _validadeInicial,
-                      aoMudar: (data) => setState(() {
-                        _validadeInicial = data;
-                      }),
-                    ),
-                ],
-                const Text(
-                  'Se houver datas diferentes, informe a quantidade de cada lote adicional.',
-                ),
-                const SizedBox(height: 12),
-                for (final lote in _lotes)
-                  Card(
-                    key: ObjectKey(lote),
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Column(
-                        children: [
-                          CampoData(
-                            rotulo: 'Validade do lote',
-                            valor: lote.data,
-                            aoMudar: (data) {
-                              if (mounted) setState(() => lote.data = data);
-                            },
-                          ),
-                          const SizedBox(height: 8),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: TextFormField(
-                                  initialValue: lote.quantidade == 0
-                                      ? ''
-                                      : lote.quantidade.toString(),
-                                  keyboardType: TextInputType.number,
-                                  inputFormatters: apenasNumeros,
-                                  decoration: const InputDecoration(
-                                    labelText: 'Quantidade do lote',
-                                  ),
-                                  onChanged: (texto) => lote.quantidade =
-                                      int.tryParse(texto) ?? 0,
-                                ),
-                              ),
-                              IconButton(
-                                tooltip: 'Remover validade do lote',
-                                onPressed: () =>
-                                    setState(() => _lotes.remove(lote)),
-                                icon: const Icon(Icons.delete_outline),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                OutlinedButton.icon(
-                  onPressed: () =>
-                      setState(() => _lotes.add(_LoteEditavel(null, 0))),
-                  icon: const Icon(Icons.add),
-                  label: const Text('Adicionar validade'),
-                ),
-              ]),
-              secao(Icons.sell_outlined, 'Preços', [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: TextFormField(
-                        controller: _custo,
-                        keyboardType: decimal,
-                        decoration: const InputDecoration(
-                          labelText: 'Preço de compra',
-                          prefixText: 'R\$ ',
+              secao(Icons.event_outlined, 'Localizações e validades', [
+                if (_legadoAmbiguo) ...[
+                  for (final lote in widget.produto!.lotes.entries)
+                    if (lote.key != null)
+                      ListTile(
+                        title: Text(formatarData(lote.key!)),
+                        subtitle: Text(
+                          '${lote.value} unidades · área não identificada',
                         ),
-                        validator: _editando ? _valorOpcional : _valor,
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: TextFormField(
-                        controller: _preco,
-                        keyboardType: decimal,
-                        decoration: const InputDecoration(
-                          labelText: 'Preço de venda',
-                          prefixText: 'R\$ ',
-                        ),
-                        validator: _valor,
-                      ),
-                    ),
-                  ],
-                ),
+                ] else
+                  DistribuirProduto(
+                    distribuicao: _distribuicao,
+                    saldos: _saldos,
+                    atualizar: () => setState(() {}),
+                    mercadoCompartilhado: widget.confirmarMercado != null,
+                    validadeSugerida: _validadeSugerida,
+                    locaisMercado: widget.locaisMercado,
+                  ),
               ]),
               if (widget.confirmarMercado != null)
                 CheckboxListTile(
@@ -1229,14 +1410,14 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
         ),
       ),
     );
+    return PopScope(
+      canPop: _rascunhoInicial == _estadoRascunho(),
+      onPopInvokedWithResult: (saiu, _) {
+        if (!saiu && !_salvandoFicha) _revisarSaida();
+      },
+      child: tela,
+    );
   }
-}
-
-class _LoteEditavel {
-  _LoteEditavel(this.data, this.quantidade);
-
-  DateTime? data;
-  int quantidade;
 }
 
 class _ConversaoVolumes extends StatefulWidget {

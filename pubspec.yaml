@@ -1,7 +1,7 @@
 name: stokio
 description: Controle de estoque simples para pequenos negócios.
 publish_to: 'none'
-version: 1.9.7+25
+version: 2.0.0+26
 
 environment:
   sdk: '>=3.13.0 <4.0.0'

@@ -1,3 +1,4 @@
+import 'package:stokio/models/posicao_produto.dart';
 import 'package:stokio/utils/codigo_produto.dart';
 
 import 'dart:convert';
@@ -277,12 +278,28 @@ class EstoqueService extends ChangeNotifier {
     return lista.take(limite).toList();
   }
 
+  final _tags = <bool, Set<String>>{false: {}, true: {}};
+
+  Set<String> tagsDe(bool loja) => Set.unmodifiable(_tags[loja]!);
+
+  void _guardarTags(Produto produto) {
+    for (final posicao in produto.posicoes ?? const <PosicaoProduto>[]) {
+      if (posicao.local case final local?) _tags[posicao.loja]!.add(local);
+    }
+  }
+
+  Map<String, dynamic> get _tagsJson => {
+    'loja': _tags[true]!.toList(),
+    'estoque': _tags[false]!.toList(),
+  };
+
   // ---------- Alterações em produtos ----------
 
   String novoId() => '${DateTime.now().microsecondsSinceEpoch}_${_contador++}';
 
   void adicionar(Produto produto) {
     _produtos.add(produto);
+    _guardarTags(produto);
     _registrar(produto, TipoMovimento.cadastro, produto.quantidade);
     _mudou();
   }
@@ -393,7 +410,7 @@ class EstoqueService extends ChangeNotifier {
       final delta = quantidade - (anterior?.saldoEstoque ?? 0);
       final lotes = anterior == null
           ? produto.lotes
-          : produto.alterarSaldo(delta);
+          : produto.alterarSaldo(delta, loja: false);
       if (anterior == null) {
         novosProdutos.add(produto);
       } else {
@@ -412,6 +429,8 @@ class EstoqueService extends ChangeNotifier {
             delta: delta,
             data: agora,
             motivo: 'Importação de estoque',
+            posicoesAntes: anterior?.posicoes,
+            posicoesDepois: produto.posicoes,
             deltaLoja: 0,
             lotes: lotes,
           ),
@@ -430,6 +449,7 @@ class EstoqueService extends ChangeNotifier {
         for (final produto in novosProdutos) produto.toJson(),
       ],
       'historico': [for (final movimento in historico) movimento.toJson()],
+      'localizacoes': _tagsJson,
       'fornecedores': [
         for (final fornecedor in _fornecedores) fornecedor.toJson(),
       ],
@@ -459,6 +479,43 @@ class EstoqueService extends ChangeNotifier {
   }
 
   void salvarAlteracoes(Produto produto) => _mudou();
+
+  void salvarDistribuicao(
+    Produto produto,
+    List<PosicaoProduto> posicoes, {
+    required int saldoEstoqueAnterior,
+    required int saldoLojaAnterior,
+  }) {
+    if (_buscar(produto.id) != produto)
+      throw StateError('Produto indisponível.');
+    final antes = produto.posicoes;
+    produto.definirPosicoes(
+      posicoes,
+      preferirLoja: produto.naLoja && posicoes.isEmpty,
+    );
+    _guardarTags(produto);
+    final variacaoLoja = produto.saldoLoja - saldoLojaAnterior;
+    final variacaoEstoque = produto.saldoEstoque - saldoEstoqueAnterior;
+    if (variacaoLoja != 0 || variacaoEstoque != 0) {
+      final detalhes = [
+        if (variacaoLoja != 0)
+          'Loja: $saldoLojaAnterior → ${produto.saldoLoja}',
+        if (variacaoEstoque != 0)
+          'Estoque: $saldoEstoqueAnterior → ${produto.saldoEstoque}',
+      ].join(' · ');
+      _registrar(
+        produto,
+        TipoMovimento.ajuste,
+        variacaoLoja + variacaoEstoque,
+        motivo: detalhes,
+        deltaLoja: variacaoLoja,
+        posicoesAntes: antes,
+        posicoesDepois: produto.posicoes,
+        responsavel: perfil.cliente?.nomeExibicao,
+      );
+    }
+    _mudou();
+  }
 
   void remover(Produto produto) {
     _produtos.removeWhere((p) => p.id == produto.id);
@@ -492,6 +549,7 @@ class EstoqueService extends ChangeNotifier {
     DateTime? validade,
     String? pagamento,
     bool? naLoja,
+    String? local,
   }) {
     final atual = produto.quantidade;
     int delta;
@@ -512,8 +570,15 @@ class EstoqueService extends ChangeNotifier {
     final saldoLoja = produto.saldoLoja;
     final saldoArea = naLoja == true ? saldoLoja : produto.saldoEstoque;
     if (naLoja != null && delta < -saldoArea) return null;
-    final lotes = produto.alterarSaldo(delta, vencimento: validade);
-    if (naLoja != null) {
+    final antes = produto.posicoes;
+    final lotes = produto.alterarSaldo(
+      delta,
+      vencimento: validade,
+      loja: naLoja,
+      local: local,
+    );
+    if (lotes.isEmpty) return null;
+    if (naLoja != null && antes == null) {
       produto.distribuirSaldo(
         saldoLoja + (naLoja ? delta : 0),
         preferirLoja: naLoja && produto.quantidade == 0,
@@ -527,6 +592,8 @@ class EstoqueService extends ChangeNotifier {
       lotes: lotes,
       pagamento: pagamento,
       deltaLoja: produto.saldoLoja - saldoLoja,
+      posicoesAntes: antes,
+      posicoesDepois: produto.posicoes,
     );
   }
 
@@ -539,6 +606,7 @@ class EstoqueService extends ChangeNotifier {
     String? motivo,
     DateTime? validade,
     bool? naLoja,
+    String? local,
   }) {
     final mov = _aplicar(
       produto,
@@ -547,8 +615,12 @@ class EstoqueService extends ChangeNotifier {
       motivo: motivo,
       validade: validade,
       naLoja: naLoja,
+      local: local,
     );
-    if (mov != null) _mudou();
+    if (mov != null) {
+      _guardarTags(produto);
+      _mudou();
+    }
     return mov;
   }
 
@@ -563,6 +635,7 @@ class EstoqueService extends ChangeNotifier {
     if (quantidade > disponivel) return null;
 
     final deltaLoja = paraLoja ? quantidade : -quantidade;
+    final antes = produto.posicoes;
     produto.distribuirSaldo(produto.saldoLoja + deltaLoja);
     final movimento = _registrar(
       produto,
@@ -570,6 +643,8 @@ class EstoqueService extends ChangeNotifier {
       0,
       deltaLoja: deltaLoja,
       motivo: paraLoja ? 'Estoque → Loja' : 'Loja → Estoque',
+      posicoesAntes: antes,
+      posicoesDepois: produto.posicoes,
     );
     _mudou();
     return movimento;
@@ -627,6 +702,15 @@ class EstoqueService extends ChangeNotifier {
     final i = _historico.indexWhere((m) => m.id == mov.id);
     if (i < 0) return false;
     final p = _buscar(mov.produtoId);
+    if (p != null && mov.posicoesDepois != null) {
+      if (mov.posicoesAntes == null ||
+          jsonEncode(p.posicoes) != jsonEncode(mov.posicoesDepois))
+        return false;
+      p.definirPosicoes(mov.posicoesAntes!);
+      _historico.removeAt(i);
+      return true;
+    }
+    if (p?.posicoes != null) return false;
     final saldoLoja = p?.saldoLoja;
     final deltaLoja = mov.deltaLoja;
     if (p != null && deltaLoja != null) {
@@ -676,6 +760,9 @@ class EstoqueService extends ChangeNotifier {
     DateTime? data,
     Map<DateTime?, int> lotes = const {},
     int? deltaLoja,
+    List<PosicaoProduto>? posicoesAntes,
+    List<PosicaoProduto>? posicoesDepois,
+    String? responsavel,
   }) {
     final mov = Movimentacao(
       id: novoId(),
@@ -688,6 +775,9 @@ class EstoqueService extends ChangeNotifier {
       pagamento: pagamento,
       deltaLoja: deltaLoja,
       motivo: motivo,
+      posicoesAntes: posicoesAntes,
+      posicoesDepois: posicoesDepois,
+      responsavel: responsavel,
     );
     _historico.insert(0, mov);
     if (_historico.length > _limiteHistorico) _historico.removeLast();
@@ -701,6 +791,9 @@ class EstoqueService extends ChangeNotifier {
     _produtos.clear();
     _historico.clear();
     _fornecedores.clear();
+    for (final tags in _tags.values) {
+      tags.clear();
+    }
     _mudou();
   }
 
@@ -708,6 +801,7 @@ class EstoqueService extends ChangeNotifier {
 
   Map<String, dynamic> toJson() => {
     'produtos': _produtos.map((p) => p.toJson()).toList(),
+    'localizacoes': _tagsJson,
     'historico': _historico.map((m) => m.toJson()).toList(),
     'fornecedores': _fornecedores.map((f) => f.toJson()).toList(),
   };
@@ -723,6 +817,15 @@ class EstoqueService extends ChangeNotifier {
     final fs = ((j['fornecedores'] as List?) ?? const [])
         .map((e) => Fornecedor.fromJson(e as Map<String, dynamic>))
         .toList();
+    final tags = j['localizacoes'] as Map<String, dynamic>?;
+    for (final (loja, chave) in [(true, 'loja'), (false, 'estoque')]) {
+      _tags[loja]!
+        ..clear()
+        ..addAll((tags?[chave] as List?)?.whereType<String>() ?? const []);
+    }
+    for (final produto in ps) {
+      _guardarTags(produto);
+    }
     _produtos
       ..clear()
       ..addAll(ps);

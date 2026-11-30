@@ -1,3 +1,4 @@
+import 'package:stokio/utils/entrada_rapida.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:stokio/utils/formatadores.dart';
@@ -8,11 +9,15 @@ class CampoData extends StatefulWidget {
     required this.rotulo,
     required this.valor,
     required this.aoMudar,
+    this.obrigatorio = false,
+    this.aoFotografar,
   });
 
   final String rotulo;
   final DateTime? valor;
   final ValueChanged<DateTime?> aoMudar;
+  final bool obrigatorio;
+  final VoidCallback? aoFotografar;
 
   @override
   State<CampoData> createState() => _CampoDataState();
@@ -23,17 +28,17 @@ class _CampoDataState extends State<CampoData> {
     text: widget.valor == null ? '' : formatarData(widget.valor!),
   );
 
-  DateTime? _ler(String texto) {
-    if (!RegExp(r'^\d{2}/\d{2}/\d{4}$').hasMatch(texto)) return null;
-    final [dia, mes, ano] = texto.split('/').map(int.parse).toList();
-    final data = DateTime(ano, mes, dia);
-    return ano >= 1900 && data.day == dia && data.month == mes ? data : null;
-  }
+  late final FocusNode _foco = FocusNode()
+    ..addListener(() {
+      if (_foco.hasFocus) return;
+      final data = lerDataBrasileira(_texto.text);
+      if (data != null) _texto.text = formatarData(data);
+    });
 
   Future<void> _calendario() async {
     final agora = DateTime.now();
     final ultimo = DateTime(agora.year + 30, 12, 31);
-    final valor = _ler(_texto.text);
+    final valor = lerDataBrasileira(_texto.text);
     final data = await showDatePicker(
       context: context,
       initialDate: valor != null && !valor.isAfter(ultimo) ? valor : agora,
@@ -49,13 +54,15 @@ class _CampoDataState extends State<CampoData> {
   @override
   void didUpdateWidget(covariant CampoData anterior) {
     super.didUpdateWidget(anterior);
-    if (anterior.valor != widget.valor && _ler(_texto.text) != widget.valor) {
+    if (anterior.valor != widget.valor &&
+        lerDataBrasileira(_texto.text) != widget.valor) {
       _texto.text = widget.valor == null ? '' : formatarData(widget.valor!);
     }
   }
 
   @override
   void dispose() {
+    _foco.dispose();
     _texto.dispose();
     super.dispose();
   }
@@ -63,6 +70,7 @@ class _CampoDataState extends State<CampoData> {
   @override
   Widget build(BuildContext context) => TextFormField(
     controller: _texto,
+    focusNode: _foco,
     keyboardType: TextInputType.number,
     inputFormatters: [
       TextInputFormatter.withFunction((antes, depois) {
@@ -106,16 +114,30 @@ class _CampoDataState extends State<CampoData> {
     decoration: InputDecoration(
       labelText: widget.rotulo,
       hintText: 'DD/MM/AAAA',
-      suffixIcon: IconButton(
-        tooltip: 'Abrir calendário',
-        icon: const Icon(Icons.calendar_today_outlined),
-        onPressed: _calendario,
+      suffixIcon: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (widget.aoFotografar case final fotografar?)
+            IconButton(
+              tooltip: 'Fotografar validade',
+              icon: const Icon(Icons.camera_alt_outlined),
+              onPressed: fotografar,
+            ),
+          IconButton(
+            tooltip: 'Abrir calendário',
+            icon: const Icon(Icons.calendar_today_outlined),
+            onPressed: _calendario,
+          ),
+        ],
       ),
     ),
-    validator: (texto) =>
-        texto != null && texto.isNotEmpty && _ler(texto) == null
-        ? 'Digite uma data válida em DD/MM/AAAA.'
-        : null,
-    onChanged: (texto) => widget.aoMudar(_ler(texto)),
+    validator: (texto) {
+      if (texto == null || texto.isEmpty)
+        return widget.obrigatorio ? 'Informe a data.' : null;
+      return lerDataBrasileira(texto) == null
+          ? 'Digite uma data válida.'
+          : null;
+    },
+    onChanged: (texto) => widget.aoMudar(lerDataBrasileira(texto)),
   );
 }

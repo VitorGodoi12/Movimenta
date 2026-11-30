@@ -1,3 +1,4 @@
+import 'package:stokio/utils/entrada_rapida.dart';
 import 'package:stokio/widgets/painel_acesso.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -352,6 +353,7 @@ class _CompletarState extends State<_Completar> {
   final _form = GlobalKey<FormState>();
   late final _nome = TextEditingController(text: widget.usuario.displayName);
   final _telefone = TextEditingController();
+  late final _contato = TextEditingController(text: widget.usuario.email);
   final _mercado = TextEditingController();
   final _endereco = TextEditingController();
   final _busca = TextEditingController();
@@ -361,7 +363,7 @@ class _CompletarState extends State<_Completar> {
 
   @override
   void dispose() {
-    for (final c in [_nome, _telefone, _mercado, _endereco, _busca]) {
+    for (final c in [_nome, _telefone, _mercado, _endereco, _busca, _contato]) {
       c.dispose();
     }
     super.dispose();
@@ -380,6 +382,7 @@ class _CompletarState extends State<_Completar> {
           ...dados,
           'mercado': _mercado.text.trim(),
           'endereco': _endereco.text.trim(),
+          'emailContato': _contato.text.trim(),
         });
         if (mounted && resposta['codigo'] is String)
           widget.convite(resposta['codigo'] as String);
@@ -445,8 +448,8 @@ class _CompletarState extends State<_Completar> {
         padding: const EdgeInsets.all(20),
         children: [
           for (final (dono, titulo, icone) in const [
-            (true, 'Sou Dono de Mercado', Icons.storefront),
-            (false, 'Sou Funcionário', Icons.badge_outlined),
+            (true, 'Sou dono do estabelecimento', Icons.storefront),
+            (false, 'Sou funcionário', Icons.badge_outlined),
           ])
             Card(
               child: ListTile(
@@ -459,11 +462,17 @@ class _CompletarState extends State<_Completar> {
             ),
           if (_dono != null) ...[
             const SizedBox(height: 12),
-            Text(widget.usuario.email ?? ''),
+            if (_dono!)
+              Text(
+                'Dados do dono',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
             TextFormField(
               controller: _nome,
               validator: _obrigatorio,
-              decoration: const InputDecoration(labelText: 'Nome'),
+              decoration: InputDecoration(
+                labelText: _dono! ? 'Nome do dono' : 'Nome',
+              ),
             ),
             const SizedBox(height: 8),
             TextFormField(
@@ -473,31 +482,25 @@ class _CompletarState extends State<_Completar> {
                 labelText: 'Telefone',
                 hintText: '(00) 00000-0000',
               ),
-              inputFormatters: [
-                TextInputFormatter.withFunction((antes, depois) {
-                  final n = depois.text.replaceAll(RegExp(r'\D'), '');
-                  if (n.length > 11) return antes;
-                  final valor = n.length <= 2
-                      ? n
-                      : '(' +
-                            n.substring(0, 2) +
-                            ') ' +
-                            (n.length <= 7
-                                ? n.substring(2)
-                                : n.substring(2, 7) + '-' + n.substring(7));
-                  return TextEditingValue(
-                    text: valor,
-                    selection: TextSelection.collapsed(offset: valor.length),
-                  );
-                }),
-              ],
-              validator: (v) =>
-                  (v ?? '').replaceAll(RegExp(r'\D'), '').length == 11
-                  ? null
-                  : 'Informe 11 dígitos com DDD.',
+              inputFormatters: const [MascaraTelefone()],
+              validator: validarTelefoneBrasileiro,
             ),
             const SizedBox(height: 8),
             if (_dono!) ...[
+              TextFormField(
+                controller: _contato,
+                keyboardType: TextInputType.emailAddress,
+                validator: validarEmail,
+                decoration: const InputDecoration(
+                  labelText: 'E-mail para contato',
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'Dados do estabelecimento',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 8),
               TextFormField(
                 controller: _mercado,
                 validator: _obrigatorio,
