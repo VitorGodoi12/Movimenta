@@ -1,3 +1,5 @@
+import 'package:stokio/services/atividade_mercado.dart';
+
 import 'dart:math';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -94,6 +96,7 @@ class MercadoSpark {
         final alvo = MercadoFirebase.usuario(dados['uid'] as String);
         return _db.runTransaction((tx) async {
           final atual = (await tx.get(alvo)).data();
+          final autor = (await tx.get(membro)).data()!;
           final cargo = dados['cargo'];
           if (atual == null) throw StateError('Vínculo indisponível.');
           final mudanca = switch (dados['acao']) {
@@ -113,6 +116,25 @@ class MercadoSpark {
             _ => throw StateError('Ação indisponível.'),
           };
           tx.update(alvo, mudanca);
+          if (autor['cargo'] == 'gerente') {
+            final atividade = AtividadeMercado(atual['mercadoId'] as String);
+            final rotulo = switch (dados['acao']) {
+              'aprovar' => 'Aprovou',
+              'recusar' => 'Recusou',
+              'cargo' => 'Alterou o cargo de',
+              _ => 'Removeu',
+            };
+            tx.set(
+              atividade.registros.doc(),
+              atividade.dados(
+                autor,
+                'equipe',
+                '$rotulo ${atual['nome']}'
+                    '${cargo == null ? '' : ' · $cargo'}',
+                alvo.id,
+              ),
+            );
+          }
         });
       case 'confirmarEntrada':
         return _entrada(uid, dados);

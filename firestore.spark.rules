@@ -79,6 +79,50 @@ service cloud.firestore {
         conviteValido(request.resource.data.codigoConvite) &&
         getAfter(/databases/$(database)/documents/users/$(mercado)).data.cargo == 'dono' &&
         getAfter(/databases/$(database)/documents/convites/$(request.resource.data.codigoConvite)).data.mercadoId == mercado;
+      function funcionario() {
+        return ativo(mercado) && perfil().cargo == 'funcionario';
+      }
+      function atividadeDaLoja(id, tipo, alvo) {
+        let ref = /databases/$(database)/documents/mercados/$(mercado)/atividades/$(id);
+        let d = getAfter(ref).data;
+        return !exists(ref) && d.tipo == tipo && d.alvo == alvo &&
+          d.uid == request.auth.uid && d.data == request.time;
+      }
+      match /consultaEstoque/{produto} {
+        allow read: if ativo(mercado);
+        allow create, update: if administra(mercado) &&
+          request.resource.data.keys().hasOnly(['nome', 'validades']) &&
+          valido(request.resource.data.nome, 180) &&
+          request.resource.data.validades is list;
+        allow delete: if administra(mercado);
+      }
+      match /atividades/{evento} {
+        function mudancaLoja(d) {
+          let produto = /databases/$(database)/documents/mercados/$(mercado)/produtos/$(d.alvo);
+          let ficha = getAfter(produto).data;
+          return funcionario() && ficha.naLoja == true && ficha.atividadeId == evento &&
+            ficha.atualizadoEm == request.time &&
+            (d.tipo in ['produtoLoja', 'precoLoja'] ||
+              (d.tipo == 'validadeLoja' && confirmouValidade(d)));
+        }
+        function confirmouValidade(d) {
+          let ref = /databases/$(database)/documents/mercados/$(mercado)/produtos/$(d.alvo)/lotes/$(d.loteId);
+          let lote = getAfter(ref).data;
+          return lote.destino == 'loja' && lote.atividadeId == evento &&
+            lote.atualizadoEm == request.time && lote.validade != get(ref).data.validade;
+        }
+        allow read: if ativo(mercado) && (perfil().cargo == 'dono' ||
+          (perfil().cargo == 'gerente' && resource.data.cargo == 'funcionario'));
+        allow create: if ativo(mercado) &&
+          request.resource.data.keys().hasOnly(['uid', 'nome', 'cargo', 'tipo', 'detalhe', 'alvo', 'data', 'loteId']) &&
+          request.resource.data.uid == request.auth.uid &&
+          request.resource.data.nome == perfil().nome &&
+          request.resource.data.cargo == perfil().cargo &&
+          request.resource.data.data == request.time &&
+          valido(request.resource.data.detalhe, 450) && valido(request.resource.data.alvo, 160) &&
+          ((administra(mercado) && request.resource.data.tipo in ['estoque', 'equipe', 'corredor', 'precoLoja', 'validadeLoja']) ||
+            mudancaLoja(request.resource.data));
+      }
       match /gestao/estoque {
         allow read: if administra(mercado);
         allow create, update: if administra(mercado) &&
@@ -138,8 +182,9 @@ service cloud.firestore {
       }
       match /produtos/{produto} {
         allow read: if ativo(mercado) && (administra(mercado) || resource.data.naLoja == true);
+        allow get: if funcionario() && resource == null;
         function fichaValida(d) {
-          return d.keys().hasOnly(['nome', 'categoria', 'unidade', 'preco', 'codigoBarras', 'corredorId', 'quantidade', 'naLoja', 'adicionadoPor', 'atualizadoEm']) &&
+          return d.keys().hasOnly(['nome', 'categoria', 'unidade', 'preco', 'codigoBarras', 'corredorId', 'quantidade', 'naLoja', 'adicionadoPor', 'atualizadoEm', 'atividadeId']) &&
             valido(d.nome, 180) && valido(d.categoria, 80) && valido(d.unidade, 24) &&
             d.codigoBarras is string && d.codigoBarras.matches('^[A-Za-z0-9_-]{0,40}$') &&
             d.corredorId is string && d.corredorId.size() <= 128 &&
@@ -147,16 +192,36 @@ service cloud.firestore {
             d.preco is number && d.preco >= 0 && d.preco <= 9999999 &&
             d.naLoja is bool && d.atualizadoEm == request.time;
         }
-        allow create: if verificado() && administra(mercado) &&
-          fichaValida(request.resource.data) && request.resource.data.adicionadoPor == request.auth.uid;
+        function entradaFuncionario(anterior) {
+          let d = request.resource.data;
+          let l = /databases/$(database)/documents/mercados/$(mercado)/produtos/$(produto)/lotes/$(d.atividadeId);
+          let lote = getAfter(l).data;
+          return fichaValida(d) && d.naLoja == true &&
+            atividadeDaLoja(d.atividadeId, 'produtoLoja', produto) &&
+            !exists(l) && lote.destino == 'loja' &&
+            lote.adicionadoPor == request.auth.uid &&
+            d.quantidade == anterior + lote.quantidade;
+        }
+        function atualizaFuncionario() {
+          let d = request.resource.data;
+          let alterados = d.diff(resource.data).affectedKeys();
+          return resource.data.naLoja == true &&
+            (alterados.hasAny(['quantidade'])
+              ? alterados.hasOnly(['quantidade', 'preco', 'atualizadoEm', 'atividadeId']) &&
+                entradaFuncionario(resource.data.quantidade)
+              : alterados.hasOnly(['preco', 'atualizadoEm', 'atividadeId']) &&
+                d.preco is number && d.preco >= 0 && d.preco <= 9999999 &&
+                d.atualizadoEm == request.time &&
+                atividadeDaLoja(d.atividadeId,
+                  alterados.hasAny(['preco']) ? 'precoLoja' : 'validadeLoja', produto));
+        }
+        allow create: if request.resource.data.adicionadoPor == request.auth.uid &&
+          (administra(mercado) ? fichaValida(request.resource.data) :
+            funcionario() && request.resource.data.corredorId == '' && entradaFuncionario(0));
         allow delete: if administra(mercado);
-        allow update: if verificado() && administra(mercado) &&
-          fichaValida(request.resource.data) && request.resource.data.adicionadoPor == resource.data.adicionadoPor;
-        allow update: if (administra(mercado) || (ativo(mercado) && resource.data.naLoja == true)) &&
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['preco', 'atualizadoEm']) &&
-          request.resource.data.preco is number && request.resource.data.preco >= 0 &&
-          request.resource.data.preco <= 9999999 &&
-          request.resource.data.atualizadoEm == request.time;
+        allow update: if administra(mercado)
+          ? fichaValida(request.resource.data) && request.resource.data.adicionadoPor == resource.data.adicionadoPor
+          : funcionario() && atualizaFuncionario();
         match /ajustes/{ajuste} {
           allow read: if administra(mercado);
           allow create: if verificado() && administra(mercado) &&
@@ -178,7 +243,7 @@ service cloud.firestore {
           }
           allow read: if ativo(mercado) && (administra(mercado) || naLoja());
           function loteValido(d) {
-            return d.keys().hasOnly(['quantidade', 'destino', 'validade', 'local', 'corredorId', 'adicionadoPor', 'atualizadoEm']) &&
+            return d.keys().hasOnly(['quantidade', 'destino', 'validade', 'local', 'corredorId', 'adicionadoPor', 'atualizadoEm', 'atividadeId']) &&
               d.quantidade is int && d.quantidade > 0 && d.quantidade <= 999999999 &&
               d.destino in ['loja', 'estoque'] && (d.validade == null || d.validade is timestamp) &&
               (d.local == null || valido(d.local, 48)) && d.atualizadoEm == request.time;
@@ -189,16 +254,31 @@ service cloud.firestore {
               (existsAfter(gestao) && (!exists(gestao) || getAfter(gestao).data.versao != get(gestao).data.versao)) ||
               getAfter(/databases/$(database)/documents/mercados/$(mercado)/produtos/$(produto)).data.atualizadoEm == request.time);
           }
-          allow create: if alteraComFicha() && loteValido(request.resource.data) &&
-            request.resource.data.adicionadoPor == request.auth.uid;
-          allow update: if alteraComFicha() && loteValido(request.resource.data) &&
-            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['quantidade', 'atualizadoEm']);
+          function criarFuncionario(d) {
+            return d.destino == 'loja' && d.local == null &&
+              d.corredorId == '' && d.atividadeId == lote &&
+              getAfter(/databases/$(database)/documents/mercados/$(mercado)/produtos/$(produto)).data.atividadeId == lote &&
+              atividadeDaLoja(lote, 'produtoLoja', produto);
+          }
+          function alteraValidade(d) {
+            return (d.validade == null || d.validade is timestamp) &&
+              d.atualizadoEm == request.time;
+          }
+          function atualizaLote(d) {
+            let alterados = d.diff(resource.data).affectedKeys();
+            return administra(mercado)
+              ? (alterados.hasOnly(['validade', 'atualizadoEm']) && alteraValidade(d)) ||
+                (alterados.hasOnly(['quantidade', 'atualizadoEm']) && loteValido(d) && alteraComFicha())
+              : funcionario() && resource.data.destino == 'loja' && naLoja() &&
+                alterados.hasOnly(['validade', 'atualizadoEm', 'atividadeId']) &&
+                alteraValidade(d) && atividadeDaLoja(d.atividadeId, 'validadeLoja', produto);
+          }
+          allow create: if request.resource.data.adicionadoPor == request.auth.uid &&
+            loteValido(request.resource.data) && (administra(mercado)
+              ? alteraComFicha() : funcionario() && criarFuncionario(request.resource.data));
+          allow update: if atualizaLote(request.resource.data);
           allow delete: if alteraComFicha() || (administra(mercado) &&
             !existsAfter(/databases/$(database)/documents/mercados/$(mercado)/produtos/$(produto)));
-          allow update: if (administra(mercado) || (ativo(mercado) && naLoja())) &&
-            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['validade', 'atualizadoEm']) &&
-            (request.resource.data.validade == null || request.resource.data.validade is timestamp) &&
-            request.resource.data.atualizadoEm == request.time;
         }
       }
     }

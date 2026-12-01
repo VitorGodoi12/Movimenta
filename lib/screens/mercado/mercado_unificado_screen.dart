@@ -1,3 +1,5 @@
+import 'package:stokio/services/atividade_mercado.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -47,6 +49,7 @@ class _MercadoUnificadoScreenState extends State<MercadoUnificadoScreen> {
   StreamSubscription<dynamic>? _fichas;
   StreamSubscription<dynamic>? _corredores;
   Timer? _atualizacao;
+  List<StreamSubscription<dynamic>> _atividades = [];
   bool _recarregar = false;
   bool _pronto = false;
   bool _ocupado = false;
@@ -87,6 +90,8 @@ class _MercadoUnificadoScreenState extends State<MercadoUnificadoScreen> {
       _estoque.addListener(_notificar);
       _perfil.addListener(_notificar);
       _notificar();
+      _atividades = AtividadeMercado(widget.mercadoId)
+          .avisar(widget.cargo, widget.uid);
       _alteracoes = _remoto.revisao
           .snapshots()
           .skip(1)
@@ -230,6 +235,9 @@ class _MercadoUnificadoScreenState extends State<MercadoUnificadoScreen> {
   @override
   void dispose() {
     _atualizacao?.cancel();
+    for (final atividade in _atividades) {
+      unawaited(atividade.cancel());
+    }
     unawaited(_alteracoes?.cancel());
     unawaited(_fichas?.cancel());
     unawaited(_corredores?.cancel());

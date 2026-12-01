@@ -1,3 +1,7 @@
+import 'package:stokio/screens/mercado/atividades_mercado_screen.dart';
+import 'package:stokio/screens/mercado/entrada_loja_equipe_screen.dart';
+import 'package:stokio/services/atividade_mercado.dart';
+import 'package:stokio/services/loja_equipe.dart';
 import 'package:stokio/widgets/navegacao_movimenta.dart';
 import 'package:stokio/widgets/marca_stokio.dart';
 import 'package:stokio/widgets/resumo_destaque.dart';
@@ -208,7 +212,7 @@ class _MercadoScreenState extends State<MercadoScreen> {
         if (_gerencia) {
           await _novaEntrada(codigo);
         } else {
-          _aviso('Produto indisponível na Loja.');
+          if (MercadoFirebase.spark) await _entradaEquipe(codigo);
         }
         return;
       }
@@ -256,7 +260,84 @@ class _MercadoScreenState extends State<MercadoScreen> {
     await Share.share(codigo);
   }
 
+  Future<void> _entradaEquipe([String? codigo]) async {
+    final salvo = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => EntradaLojaEquipeScreen(
+          mercadoId: widget.mercadoId,
+          codigo: codigo,
+        ),
+      ),
+    );
+    if (salvo == true) _aviso('Produto registrado na Loja.');
+  }
+
+  late final _consultaEstoque = _mercado
+      .collection('consultaEstoque')
+      .snapshots();
+  late final _meusCorredores = _mercado
+      .collection('corredores')
+      .where(
+        'funcionarioResponsavelId',
+        isEqualTo: MercadoFirebase.auth.currentUser!.uid,
+      )
+      .snapshots();
+
+  Widget _estoqueSomenteConsulta() => StreamBuilder(
+    stream: _consultaEstoque,
+    builder: (context, estado) {
+      if (estado.hasError)
+        return const Center(child: Text('Estoque indisponível.'));
+      if (!estado.hasData)
+        return const Center(child: CircularProgressIndicator());
+      final busca = _buscas[1]!;
+      final docs =
+          estado.data!.docs
+              .where(
+                (doc) => (doc.data()['nome'] as String).toLowerCase().contains(
+                  busca.text.trim().toLowerCase(),
+                ),
+              )
+              .toList()
+            ..sort(
+              (a, b) => (a.data()['nome'] as String).compareTo(
+                b.data()['nome'] as String,
+              ),
+            );
+      return ListView(
+        padding: const EdgeInsets.all(18),
+        children: [
+          TextField(
+            controller: busca,
+            decoration: const InputDecoration(
+              labelText: 'Buscar no estoque',
+              prefixIcon: Icon(Icons.search),
+            ),
+            onChanged: (_) => setState(() {}),
+          ),
+          const SizedBox(height: 14),
+          if (docs.isEmpty)
+            const ListTile(title: Text('Nenhum produto encontrado')),
+          for (final doc in docs)
+            ListTile(
+              title: Text(doc.data()['nome'] as String),
+              subtitle: Text(
+                (doc.data()['validades'] as List).isEmpty
+                    ? 'Sem validade informada'
+                    : (doc.data()['validades'] as List)
+                          .map((d) => formatarData(DateTime.parse(d as String)))
+                          .join(' · '),
+              ),
+            ),
+        ],
+      );
+    },
+  );
+
   Widget _lista(List<_Doc> docs, {required bool loja}) {
+    if (!_gerencia && !loja && MercadoFirebase.spark)
+      return _estoqueSomenteConsulta();
     if (!_gerencia && !loja) {
       return const EstadoVazio(
         icone: Icons.lock_outline,
@@ -362,6 +443,24 @@ class _MercadoScreenState extends State<MercadoScreen> {
         icon: const Icon(Icons.qr_code_scanner),
         label: const Text('Ler código'),
       ),
+      if (!_gerencia && MercadoFirebase.spark)
+        StreamBuilder(
+          stream: _meusCorredores,
+          builder: (context, estado) {
+            final nomes = estado.data?.docs
+                .map((doc) => doc.data()['nome'] as String)
+                .join(', ');
+            return ListTile(
+              leading: const Icon(Icons.place_outlined),
+              title: const Text('Meus corredores'),
+              subtitle: Text(
+                nomes == null || nomes.isEmpty
+                    ? 'Aguardando atribuição da gestão'
+                    : nomes,
+              ),
+            );
+          },
+        ),
       if (_gerencia) ...[
         const SizedBox(height: 8),
         OutlinedButton.icon(
@@ -403,11 +502,25 @@ class _MercadoScreenState extends State<MercadoScreen> {
       const MarcaStokio(altura: 28),
       const SizedBox(height: 16),
       if (_gerencia) ...[
+        if (MercadoFirebase.spark)
+          ListTile(
+            leading: const Icon(Icons.notifications_outlined),
+            title: const Text('Atividades da equipe'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => _abrir(
+              AtividadesMercadoScreen(
+                mercadoId: widget.mercadoId,
+                cargo: widget.cargo,
+              ),
+            ),
+          ),
         ListTile(
           leading: const Icon(Icons.groups_outlined),
           title: const Text('Minha equipe'),
           trailing: const Icon(Icons.chevron_right),
-          onTap: () => _abrir(_Equipe(mercadoId: widget.mercadoId)),
+          onTap: () => _abrir(
+            _Equipe(mercadoId: widget.mercadoId, cargoAtual: widget.cargo),
+          ),
         ),
         ListTile(
           leading: const Icon(Icons.place_outlined),
@@ -496,11 +609,15 @@ class _MercadoScreenState extends State<MercadoScreen> {
               _ => 'Início',
             }),
           ),
-          floatingActionButton: _gerencia && (_aba == 1 || _aba == 3)
+          floatingActionButton:
+              (_gerencia && _aba == 1) ||
+                  (_aba == 3 && (_gerencia || MercadoFirebase.spark))
               ? FloatingActionButton.extended(
-                  onPressed: () => _novaEntrada(null, _aba == 3),
+                  onPressed: _gerencia
+                      ? () => _novaEntrada(null, _aba == 3)
+                      : _entradaEquipe,
                   icon: const Icon(Icons.add),
-                  label: const Text('Nova entrada'),
+                  label: Text(_gerencia ? 'Nova entrada' : 'Adicionar à Loja'),
                 )
               : null,
           bottomNavigationBar: NavegacaoMovimenta(
@@ -855,7 +972,18 @@ class _ProdutoMercadoState extends State<_ProdutoMercado> {
       context: context,
       builder: (_) => _EditarValor(preco: preco),
     );
-    if (novo != null && mounted) _atualizar(widget.referencia, {'preco': novo});
+    if (novo == null || !mounted) return;
+    if (!MercadoFirebase.spark) {
+      _atualizar(widget.referencia, {'preco': novo});
+      return;
+    }
+    try {
+      await LojaEquipe(widget.referencia.parent.parent!.id)
+          .editarPreco(widget.referencia, novo);
+      _aviso('Preço atualizado.');
+    } catch (_) {
+      _aviso('Não foi possível salvar o preço.');
+    }
   }
 
   Future<void> _editarData(_Doc lote, DateTime? anterior) async {
@@ -866,6 +994,12 @@ class _ProdutoMercadoState extends State<_ProdutoMercado> {
     if (edicao != null && mounted) {
       final data = edicao.$2;
       try {
+        if (MercadoFirebase.spark) {
+          await LojaEquipe(widget.referencia.parent.parent!.id)
+              .editarValidade(widget.referencia, lote.reference, data);
+          _aviso('Validade atualizada.');
+          return;
+        }
         final batch = widget.referencia.firestore.batch();
         final agora = FieldValue.serverTimestamp();
         batch.update(lote.reference, {
@@ -1093,10 +1227,20 @@ class _EditarValorState extends State<_EditarValor> {
 }
 
 class _Equipe extends StatelessWidget {
-  const _Equipe({required this.mercadoId});
+  const _Equipe({required this.mercadoId, required this.cargoAtual});
+  final String cargoAtual;
   final String mercadoId;
 
   Future<void> _acao(BuildContext context, _Doc membro, String acao) async {
+    if (acao == 'corredor') {
+      await Navigator.push<void>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => _Corredores(mercadoId: mercadoId, atribuir: membro),
+        ),
+      );
+      return;
+    }
     String? cargo;
     if (acao == 'aprovar' || acao == 'cargo') {
       cargo = await showDialog<String>(
@@ -1106,7 +1250,7 @@ class _Equipe extends StatelessWidget {
           children: [
             for (final cargo in [
               'funcionario',
-              'gerente',
+              if (cargoAtual == 'dono' || !MercadoFirebase.spark) 'gerente',
               if (!MercadoFirebase.spark) 'dono',
             ])
               SimpleDialogOption(
@@ -1186,8 +1330,15 @@ class _Equipe extends StatelessWidget {
                                           child: Text('Recusar'),
                                         ),
                                       ]
-                                    : const [
-                                        PopupMenuItem(
+                                    : [
+                                        if (MercadoFirebase.spark &&
+                                            membro.data()['cargo'] ==
+                                                'funcionario')
+                                          const PopupMenuItem(
+                                            value: 'corredor',
+                                            child: Text('Atribuir corredor'),
+                                          ),
+                                        const PopupMenuItem(
                                           value: 'cargo',
                                           child: Text('Alterar cargo'),
                                         ),
@@ -1209,11 +1360,57 @@ class _Equipe extends StatelessWidget {
 }
 
 class _Corredores extends StatelessWidget {
-  const _Corredores({required this.mercadoId});
+  const _Corredores({required this.mercadoId, this.atribuir});
+  final _Doc? atribuir;
   final String mercadoId;
 
   CollectionReference<Map<String, dynamic>> get _colecao =>
       MercadoFirebase.mercado(mercadoId).collection('corredores');
+
+  Future<void> _gravar(
+    DocumentReference<Map<String, dynamic>> ref,
+    Map<String, dynamic>? resultado,
+    Map<String, dynamic>? anterior,
+  ) async {
+    if (!MercadoFirebase.spark) {
+      if (resultado == null) {
+        await ref.delete();
+      } else {
+        await ref.set(resultado);
+      }
+      return;
+    }
+    final atividade = AtividadeMercado(mercadoId);
+    final membro = await atividade.membroAtual();
+    final batch = ref.firestore.batch();
+    if (resultado == null) {
+      batch.delete(ref);
+    } else {
+      batch.set(ref, resultado);
+    }
+    if (membro['cargo'] == 'gerente') {
+      final acao = resultado == null
+          ? 'Excluiu'
+          : anterior == null
+          ? 'Criou'
+          : 'Atualizou';
+      final nome = (resultado ?? anterior)?['nome'] ?? 'Corredor';
+      final antes =
+          anterior?['funcionarioResponsavelNome'] ?? 'Sem responsável';
+      final depois =
+          resultado?['funcionarioResponsavelNome'] ?? 'Sem responsável';
+      batch.set(
+        atividade.registros.doc(),
+        atividade.dados(
+          membro,
+          'corredor',
+          '$acao $nome · $antes → $depois',
+          ref.id,
+        ),
+      );
+    }
+    await batch.commit();
+  }
 
   Future<void> _editar(BuildContext context, [_Doc? corredor]) async {
     try {
@@ -1226,13 +1423,22 @@ class _Corredores extends StatelessWidget {
         context: context,
         builder: (_) => _EditarCorredor(
           inicial: corredor?.data(),
+          responsavelInicial: atribuir?.id,
           membros: equipe.docs
-              .where((m) => m.data()['status'] == 'ativo')
+              .where(
+                (m) =>
+                    m.data()['status'] == 'ativo' &&
+                    (atribuir == null || m.id == atribuir!.id),
+              )
               .toList(),
         ),
       );
       if (resultado != null)
-        await (corredor?.reference ?? _colecao.doc()).set(resultado);
+        await _gravar(
+          corredor?.reference ?? _colecao.doc(),
+          resultado,
+          corredor?.data(),
+        );
     } catch (_) {
       if (context.mounted)
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1243,7 +1449,13 @@ class _Corredores extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Corredores')),
+    appBar: AppBar(
+      title: Text(
+        atribuir == null
+            ? 'Corredores'
+            : 'Corredor de ${atribuir!.data()['nome']}',
+      ),
+    ),
     floatingActionButton: FloatingActionButton(
       onPressed: () => _editar(context),
       child: const Icon(Icons.add),
@@ -1287,7 +1499,11 @@ class _Corredores extends StatelessWidget {
                     );
                     if (excluir == true) {
                       try {
-                        await corredor.reference.delete();
+                        await _gravar(
+                          corredor.reference,
+                          null,
+                          corredor.data(),
+                        );
                       } catch (_) {
                         if (context.mounted)
                           ScaffoldMessenger.of(context).showSnackBar(
@@ -1310,8 +1526,13 @@ class _Corredores extends StatelessWidget {
 }
 
 class _EditarCorredor extends StatefulWidget {
-  const _EditarCorredor({required this.inicial, required this.membros});
+  const _EditarCorredor({
+    required this.inicial,
+    required this.membros,
+    this.responsavelInicial,
+  });
   final Map<String, dynamic>? inicial;
+  final String? responsavelInicial;
   final List<_Doc> membros;
   @override
   State<_EditarCorredor> createState() => _EditarCorredorState();
@@ -1322,11 +1543,12 @@ class _EditarCorredorState extends State<_EditarCorredor> {
     text: widget.inicial?['nome'] as String?,
   );
   late var _id =
-      widget.membros.any(
-        (m) => m.id == widget.inicial?['funcionarioResponsavelId'],
-      )
-      ? widget.inicial!['funcionarioResponsavelId'] as String
-      : '';
+      widget.responsavelInicial ??
+      (widget.membros.any(
+            (m) => m.id == widget.inicial?['funcionarioResponsavelId'],
+          )
+          ? widget.inicial!['funcionarioResponsavelId'] as String
+          : '');
   @override
   void dispose() {
     _nome.dispose();

@@ -119,6 +119,65 @@ async function principal() {
   await gravar(funcionario, 403, {delete: raiz + '/' + produto});
   await gravar(dono, 200, escrever(gestao, {...revisao,versao:'dois'}),
     {delete: raiz + '/' + produto}, {delete: raiz + '/' + lote});
+  const gerente = await conta('gerente');
+  const gerenteDoc = 'users/' + gerente.uid;
+  await gravar(gerente, 200, escrever(gerenteDoc, {
+    ...dados(gerente, dono.uid, 'funcionario', 'pendente'), codigoConvite:codigo,
+  }));
+  await gravar(dono, 200, escrever(gerenteDoc, {status:'ativo',cargo:'gerente'}, {parcial:true}));
+  const projecao = mercado + '/consultaEstoque/acucar';
+  const despensa = mercado + '/produtos/acucar';
+  const loteEstoque = despensa + '/lotes/privado';
+  await gravar(dono, 200,
+    escrever(despensa, {...ficha, nome:'Açúcar', naLoja:false}, {hora:'atualizadoEm'}),
+    escrever(loteEstoque, {...posicao, destino:'estoque'}, {hora:'atualizadoEm'}));
+  await gravar(dono, 200, escrever(projecao, {nome:'Açúcar',validades:['2027-01-15']}));
+  const publico = await chamar(funcionario, '/' + projecao, 200);
+  assert.deepEqual(Object.keys(publico.fields).sort(), ['nome','validades']);
+  await chamar(funcionario, '/' + despensa, 403);
+  await chamar(funcionario, '/' + loteEstoque, 403);
+  await gravar(funcionario, 403, escrever(projecao, {nome:'Outro',valididades:[]}));
+
+  const item = mercado + '/produtos/leite';
+  const caderno = mercado + '/atividades/';
+  const entradaLoja = item + '/lotes/entradaLoja';
+  const a = (u,tipo,alvo) => ({
+    uid:u.uid,nome:'Teste',cargo:u.uid === gerente.uid ? 'gerente' : 'funcionario',
+    tipo,alvo,detalhe:'Alteração de teste',
+  });
+  const itemNovo = {...ficha, nome:'Leite', quantidade:4, adicionadoPor:funcionario.uid, atividadeId:'entradaLoja'};
+  const loteNovo = {...posicao, local:null, corredorId:'', adicionadoPor:funcionario.uid, atividadeId:'entradaLoja'};
+  await gravar(funcionario, 403, escrever(item, itemNovo, {hora:'atualizadoEm'}));
+  await gravar(funcionario, 403,
+    escrever(item, itemNovo, {hora:'atualizadoEm'}),
+    escrever(entradaLoja, {...loteNovo, destino:'estoque'}, {hora:'atualizadoEm'}),
+    escrever(caderno+'entradaLoja', a(funcionario,'produtoLoja','leite'), {hora:'data'}));
+  await gravar(funcionario, 200,
+    escrever(item, itemNovo, {hora:'atualizadoEm'}),
+    escrever(entradaLoja, loteNovo, {hora:'atualizadoEm'}),
+    escrever(caderno+'entradaLoja', a(funcionario,'produtoLoja','leite'), {hora:'data'}));
+  await gravar(funcionario, 403, escrever(item,{preco:8},{parcial:true,hora:'atualizadoEm'}));
+  await gravar(funcionario, 200,
+    escrever(item,{preco:8,atividadeId:'novoPreco'},{parcial:true,hora:'atualizadoEm'}),
+    escrever(caderno+'novoPreco',a(funcionario,'precoLoja','leite'),{hora:'data'}));
+  const validade = escrever(entradaLoja,{validade:null,atividadeId:'novaValidade'},{parcial:true,hora:'atualizadoEm'});
+  validade.update.fields.validade = {timestampValue:'2027-01-15T00:00:00Z'};
+  await gravar(funcionario, 200,
+    validade,
+    escrever(item,{atividadeId:'novaValidade'},{parcial:true,hora:'atualizadoEm'}),
+    escrever(caderno+'novaValidade',{...a(funcionario,'validadeLoja','leite'),loteId:'entradaLoja'},{hora:'data'}));
+  const corredor = mercado + '/corredores/um';
+  const atribuicao = {nome:'Corredor 1',funcionarioResponsavelId:funcionario.uid,funcionarioResponsavelNome:'Teste'};
+  await gravar(funcionario, 403, escrever(corredor, atribuicao));
+  await gravar(gerente, 200,
+    escrever(corredor, atribuicao),
+    escrever(caderno+'atribuicao',a(gerente,'corredor','um'),{hora:'data'}));
+  await chamar(dono, '/' + caderno+'atribuicao', 200);
+  await chamar(gerente, '/' + caderno+'novoPreco', 200);
+  await chamar(gerente, '/' + caderno+'atribuicao', 403);
+  await chamar(funcionario, '/' + caderno+'novoPreco', 403);
+  await chamar(outro, '/' + caderno+'novoPreco', 403);
+
   console.log('Spark: convite, aprovação, isolamento, entrada e ajuste verificados.');
 }
 principal().catch(erro => {console.error(erro);process.exitCode=1;});

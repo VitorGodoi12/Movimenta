@@ -1,4 +1,4 @@
 {
-  "firestore": { "rules": "firestore.spark.rules" },
+  "firestore": { "rules": "firestore.spark.rules", "indexes": "firestore.spark.indexes.json" },
   "emulators": { "auth": { "port": 9099 }, "firestore": { "port": 8080 } }
 }

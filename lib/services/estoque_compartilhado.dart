@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:stokio/services/atividade_mercado.dart';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:stokio/models/movimentacao.dart';
@@ -27,6 +29,7 @@ class EstoqueCompartilhado {
   Map<String, _Doc> _fichas = {};
   Map<String, List<_Doc>> _lotes = {};
   Object? _versao;
+  bool _consultaPreparada = false;
   DadosMercado? _base;
   List<DadosMercado> _legado = [];
 
@@ -153,11 +156,57 @@ class EstoqueCompartilhado {
       _lotes = lotes;
       _legado = legado;
       _versao = depois.data()?['versao'];
+      if (!_consultaPreparada) await _prepararConsulta(lista);
       return dados;
     }
     throw StateError(
       'O mercado mudou durante a leitura. Atualize para tentar novamente.',
     );
+  }
+
+  DadosMercado? _consulta(DadosMercado ficha) {
+    final p = Produto.fromJson(ficha);
+    if (p.saldoEstoque == 0) return null;
+    final posicoes = p.posicoesEditaveis();
+    return {
+      'nome': p.nome,
+      'validades': {
+        for (final lote in posicoes ?? const <PosicaoProduto>[])
+          if (!lote.loja && lote.validade != null)
+            lote.validade!.toIso8601String(),
+      }.toList()..sort(),
+    };
+  }
+
+  Future<void> _prepararConsulta(List<DadosMercado> fichas) async {
+    final refs = mercado.collection('consultaEstoque');
+    final atuais = await refs.get(_servidor);
+    final publicados = {for (final doc in atuais.docs) doc.id: doc.data()};
+    final alteracoes = {
+      for (final ficha in fichas)
+        if (_consulta(ficha) != null) ficha['id'] as String: _consulta(ficha)!,
+    };
+    final ids = {
+      ...alteracoes.keys,
+      ...publicados.keys,
+    }.where((id) => jsonEncode(alteracoes[id]) != jsonEncode(publicados[id]));
+    for (final id in ids) {
+      await mercado.firestore.runTransaction((tx) async {
+        final atual = await tx.get(revisao);
+        final ficha = await tx.get(produtos.doc(id));
+        if (atual.data()?['versao'] != _versao ||
+            ficha.data()?['atualizadoEm'] !=
+                _fichas[id]?.data()?['atualizadoEm'])
+          return;
+        final novo = alteracoes[id];
+        if (novo == null) {
+          tx.delete(refs.doc(id));
+        } else {
+          tx.set(refs.doc(id), novo);
+        }
+      });
+    }
+    _consultaPreparada = true;
   }
 
   Map<String, DadosMercado> _indice(DadosMercado dados, String tipo) => {
@@ -212,15 +261,23 @@ class EstoqueCompartilhado {
         'Distribua o saldo e informe a localização de cada lote.',
       );
     }
-    var operacoes = 1 + mudaramFornecedores.length + novosMovimentos.length;
+    var operacoes = 2 + mudaramFornecedores.length + novosMovimentos.length;
     for (final id in alterados) {
-      operacoes += 2 + (_lotes[id]?.length ?? 0) + (posicoes[id]?.length ?? 0);
+      operacoes += 3 + (_lotes[id]?.length ?? 0) + (posicoes[id]?.length ?? 0);
     }
     if (operacoes > 450) {
       throw StateError(
         'Esta alteração tem muitos itens. Divida-a em operações menores.',
       );
     }
+
+    final atividade = AtividadeMercado(mercado.id);
+    final evento = atividade.registros.doc();
+    final membro = await atividade.membroAtual();
+    final descricoes = [
+      for (final id in alterados.take(8))
+        (fichas[id] ?? anteriores[id])!['nome'] as String,
+    ];
 
     await mercado.firestore.runTransaction((tx) async {
       final atual = await tx.get(revisao);
@@ -279,6 +336,13 @@ class EstoqueCompartilhado {
               c: f[c],
           });
         }
+        final consulta = mercado.collection('consultaEstoque').doc(id);
+        final resumo = f == null ? null : _consulta(f);
+        if (resumo == null) {
+          tx.delete(consulta);
+        } else {
+          tx.set(consulta, resumo);
+        }
         final anteriores = [...?_lotes[id]];
         for (final p in posicoes[id] ?? const <PosicaoProduto>[]) {
           final destino = p.loja ? 'loja' : 'estoque';
@@ -331,6 +395,31 @@ class EstoqueCompartilhado {
             'responsavel': movimentos[id]!['responsavel'] ?? responsavel,
           },
         });
+      }
+      if (membro['cargo'] == 'gerente') {
+        final acoes = <String>{
+          for (final id in novosMovimentos)
+            switch (movimentos[id]!['tipo']) {
+              'cadastro' => 'Cadastro',
+              'entrada' => 'Entrada',
+              'saida' => 'Saída',
+              'transferencia' => 'Transferência',
+              _ => 'Ajuste de saldo',
+            },
+          if (alterados.isNotEmpty && novosMovimentos.isEmpty)
+            'Edição de produto',
+          if (mudaramFornecedores.isNotEmpty) 'Fornecedores',
+        };
+        tx.set(
+          evento,
+          atividade.dados(
+            membro,
+            'estoque',
+            '${acoes.isEmpty ? 'Localizações' : acoes.join(', ')}'
+                '${descricoes.isEmpty ? '' : ' · ${descricoes.join(', ')}'}',
+            'estoque',
+          ),
+        );
       }
       tx.set(revisao, {
         'versao': proxima,

@@ -109,6 +109,11 @@ internal object AlertasEstoque {
         }
     }
 
+    fun atividade(context: Context, titulo: String, texto: String): Boolean {
+        criarCanal(context)
+        return publicar(context, ID + 2, titulo, texto, false)
+    }
+
     fun testar(context: Context): Boolean {
         criarCanal(context)
         return publicar(context, ID + 1, "Notificação de teste do Movimenta",

@@ -111,6 +111,8 @@ class MainActivity : FlutterActivity() {
                     startActivity(intent)
                     result.success(null)
                 }
+                "atividade" -> result.success(AlertasEstoque.atividade(this,
+                    call.argument<String>("titulo").orEmpty(), call.argument<String>("texto").orEmpty()))
                 "testar" -> result.success(AlertasEstoque.testar(this))
                 else -> result.notImplemented()
             }
