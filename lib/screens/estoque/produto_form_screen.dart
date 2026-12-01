@@ -12,7 +12,6 @@ import 'package:stokio/widgets/distribuir_produto.dart';
 import 'package:stokio/utils/entrada_rapida.dart';
 import 'package:stokio/models/entrada_mercado.dart';
 import 'package:stokio/models/foto_cadastro.dart';
-import 'package:stokio/models/movimentacao.dart';
 import 'package:stokio/screens/estoque/catalogo_produtos_screen.dart';
 import 'package:stokio/utils/formatadores.dart';
 import 'package:stokio/widgets/cartao_painel.dart';
@@ -888,17 +887,7 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
         final posicoes = anterior.posicoesEditaveis();
         if (posicoes != null) anterior.definirPosicoes(posicoes);
       }
-      for (final entrada in entradas) {
-        estoque.movimentar(
-          anterior,
-          TipoMovimento.entrada,
-          entrada.quantidade,
-          validade: entrada.validade,
-          naLoja: entrada.naLoja,
-          local: entrada.local,
-          motivo: Motivos.compra,
-        );
-      }
+      estoque.registrarEntradas(anterior, entradas);
       Navigator.pop(context);
       return;
     }
@@ -929,7 +918,9 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
     } else {
       estoque.adicionar(
         Produto(
-          id: estoque.novoId(),
+          id: estoque.compartilhado && codigo != null
+              ? 'cod_${chaveCodigoProduto(codigo)}'
+              : estoque.novoId(),
           nome: _nome.text.trim(),
           categoria: _categoria.text.trim(),
           quantidade: total,

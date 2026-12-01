@@ -1,3 +1,4 @@
+import 'package:stokio/models/entrada_mercado.dart';
 import 'package:stokio/models/posicao_produto.dart';
 import 'package:stokio/utils/codigo_produto.dart';
 
@@ -14,7 +15,9 @@ import 'package:stokio/services/perfil_service.dart';
 import 'package:stokio/utils/formatadores.dart';
 
 /// Instância única usada pelas telas.
-final EstoqueService estoque = EstoqueService();
+final _estoqueLocal = EstoqueService();
+EstoqueService? estoqueDaSessao;
+EstoqueService get estoque => estoqueDaSessao ?? _estoqueLocal;
 
 class GruposAlerta {
   const GruposAlerta({
@@ -48,6 +51,10 @@ class ItemVenda {
 }
 
 class EstoqueService extends ChangeNotifier {
+  EstoqueService({this.persistirNaNuvem});
+
+  final Future<void> Function(Map<String, dynamic>)? persistirNaNuvem;
+  bool get compartilhado => persistirNaNuvem != null;
   static const _chave = 'movimenta_estoque_v1';
   static const _limiteHistorico = 1000;
 
@@ -456,6 +463,12 @@ class EstoqueService extends ChangeNotifier {
         for (final fornecedor in _fornecedores) fornecedor.toJson(),
       ],
     };
+    final remoto = persistirNaNuvem;
+    if (remoto != null) {
+      await remoto(dados);
+      return;
+    }
+
     try {
       if (!await Armazenamento.gravar(_chave, jsonEncode(dados))) {
         throw StateError('Falha na gravação local.');
@@ -624,6 +637,26 @@ class EstoqueService extends ChangeNotifier {
       _mudou();
     }
     return mov;
+  }
+
+  void registrarEntradas(Produto produto, Iterable<LoteMercado> entradas) {
+    var mudou = false;
+    for (final entrada in entradas) {
+      final mov = _aplicar(
+        produto,
+        TipoMovimento.entrada,
+        entrada.quantidade,
+        validade: entrada.validade,
+        naLoja: entrada.naLoja,
+        local: entrada.local,
+        motivo: Motivos.compra,
+      );
+      mudou = mudou || mov != null;
+    }
+    if (mudou) {
+      _guardarTags(produto);
+      _mudou();
+    }
   }
 
   Movimentacao? transferir(
@@ -845,9 +878,15 @@ class EstoqueService extends ChangeNotifier {
 
   /// Valida tudo antes de trocar os dados atuais.
   void aplicarJson(Map<String, dynamic> j) {
-    final ps = (j['produtos'] as List)
-        .map((e) => Produto.fromJson(e as Map<String, dynamic>))
-        .toList();
+    final existentes = {for (final p in _produtos) p.id: p};
+    final ps = (j['produtos'] as List).map((e) {
+      final novo = Produto.fromJson(e as Map<String, dynamic>);
+      final existente = existentes[novo.id];
+      return existente != null &&
+              jsonEncode(existente.toJson()) == jsonEncode(novo.toJson())
+          ? existente
+          : novo;
+    }).toList();
     final hs = (j['historico'] as List)
         .map((e) => Movimentacao.fromJson(e as Map<String, dynamic>))
         .toList();
@@ -885,11 +924,20 @@ class EstoqueService extends ChangeNotifier {
     }
   }
 
-  Future<void> salvar() => Armazenamento.gravar(_chave, jsonEncode(toJson()));
+  Future<void> salvar() async {
+    final remoto = persistirNaNuvem;
+    if (remoto != null) {
+      await remoto(toJson());
+      return;
+    }
+    if (!await Armazenamento.gravar(_chave, jsonEncode(toJson()))) {
+      throw StateError('Não foi possível gravar o estoque neste aparelho.');
+    }
+  }
 
   void _mudou() {
     notifyListeners();
-    salvar();
+    salvar().ignore();
   }
 
   // ---------- Dados de exemplo ----------

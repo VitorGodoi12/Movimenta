@@ -22,6 +22,10 @@ async function conta(nome, verificado = true) {
 }
 function campo(v) {
   if (v === null) return {nullValue: null};
+  if (Array.isArray(v)) return {arrayValue: {values: v.map(campo)}};
+  if (typeof v === 'object') return {mapValue: {fields: Object.fromEntries(
+    Object.entries(v).map(([k, item]) => [k, campo(item)]),
+  )}};
   if (typeof v === 'boolean') return {booleanValue: v};
   if (typeof v === 'number') return Number.isInteger(v) ? {integerValue: String(v)} : {doubleValue: v};
   return {stringValue: v};
@@ -93,6 +97,28 @@ async function principal() {
     escrever(lote, {quantidade:3}, {parcial:true,hora:'atualizadoEm'}),
     escrever(produto + '/ajustes/um', {uid:dono.uid,responsavel:'Teste',destino:'loja',anterior:4,novo:3,delta:-1,loteId:'entrada_0'}, {hora:'data'}));
   assert.equal((await chamar(funcionario, '/' + lote, 200)).fields.quantidade.integerValue,'3');
+  const gestao = mercado + '/gestao/estoque';
+  const fichaGestao = mercado + '/fichasGestao/suco';
+  const fornecedor = mercado + '/fornecedores/distribuidora';
+  const movimento = mercado + '/movimentos/saida';
+  const revisao = {versao:'um', localizacoes:{loja:['Geladeira'], estoque:[]}};
+  await gravar(funcionario, 403, escrever(gestao, revisao));
+  await gravar(dono, 200,
+    escrever(gestao, revisao),
+    escrever(fichaGestao, {custo:4, minimo:2}),
+    escrever(fornecedor, {id:'distribuidora', nome:'Distribuidora', telefone:'11999999999'}),
+    escrever(movimento, {uid:dono.uid,dados:{id:'saida',produtoId:'suco',delta:-1}}),
+    escrever(produto, {quantidade:2}, {parcial:true,hora:'atualizadoEm'}),
+    escrever(lote, {quantidade:2}, {parcial:true,hora:'atualizadoEm'}));
+  for (const doc of [gestao, fichaGestao, fornecedor, movimento]) {
+    await chamar(funcionario, '/' + doc, 403);
+    await chamar(outro, '/' + doc, 403);
+    await chamar(dono, '/' + doc, 200);
+  }
+  assert.equal((await chamar(funcionario, '/' + lote, 200)).fields.quantidade.integerValue,'2');
+  await gravar(funcionario, 403, {delete: raiz + '/' + produto});
+  await gravar(dono, 200, escrever(gestao, {...revisao,versao:'dois'}),
+    {delete: raiz + '/' + produto}, {delete: raiz + '/' + lote});
   console.log('Spark: convite, aprovação, isolamento, entrada e ajuste verificados.');
 }
 principal().catch(erro => {console.error(erro);process.exitCode=1;});

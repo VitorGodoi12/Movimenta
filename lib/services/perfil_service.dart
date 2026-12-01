@@ -4,13 +4,17 @@ import 'package:flutter/foundation.dart';
 import 'package:stokio/models/cliente.dart';
 import 'package:stokio/services/armazenamento.dart';
 
-final PerfilService perfil = PerfilService();
+final _perfilLocal = PerfilService();
+PerfilService? perfilDaSessao;
+PerfilService get perfil => perfilDaSessao ?? _perfilLocal;
 
 /// Dados do estabelecimento e preferências do app.
 class PerfilService extends ChangeNotifier {
-  static const _chave = 'movimenta_perfil_v1';
+  PerfilService({this.sufixo = ''});
 
-  static const _chaveBackup = 'stokio_ultimo_backup';
+  final String sufixo;
+  String get _chave => 'movimenta_perfil_v1$sufixo';
+  String get _chaveBackup => 'stokio_ultimo_backup$sufixo';
   DateTime? ultimoBackup;
 
   bool get backupPendente =>

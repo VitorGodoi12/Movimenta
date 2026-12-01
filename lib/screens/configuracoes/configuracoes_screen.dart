@@ -15,9 +15,14 @@ import 'package:stokio/widgets/dialogos.dart';
 import 'package:stokio/utils/formatadores.dart';
 
 class ConfiguracoesScreen extends StatefulWidget {
-  const ConfiguracoesScreen({super.key, this.compartilhado = false});
+  const ConfiguracoesScreen({
+    super.key,
+    this.compartilhado = false,
+    this.gestao = false,
+  });
 
   final bool compartilhado;
+  final bool gestao;
 
   @override
   State<ConfiguracoesScreen> createState() => _ConfiguracoesScreenState();
@@ -210,7 +215,7 @@ class _ConfiguracoesScreenState extends State<ConfiguracoesScreen> {
                   await Notificacoes.abrirConfiguracoes();
                 }
               },
-              detalhe: 'Estoque baixo, itens zerados e vencimentos do estoque local.',
+              detalhe: 'Estoque baixo, itens zerados e vencimentos do estoque em uso.',
             ),
             opcao(Icons.volume_up_outlined, 'Testar notificação', () async {
               if (!await Notificacoes.testar() && context.mounted) {
@@ -249,7 +254,9 @@ class _ConfiguracoesScreenState extends State<ConfiguracoesScreen> {
           ),
           const SizedBox(height: 4),
           Text(
-            'Seus dados ficam só neste aparelho. O backup leva tudo para outro celular.',
+            widget.gestao
+                ? 'O estoque é compartilhado com a equipe. Você pode exportar uma cópia.'
+                : 'Seus dados ficam só neste aparelho. O backup leva tudo para outro celular.',
             style: t.bodyMedium?.copyWith(
               color: context.cores.onSurfaceVariant,
             ),
@@ -268,12 +275,13 @@ class _ConfiguracoesScreenState extends State<ConfiguracoesScreen> {
             () => _restaurar(somenteTeste: true),
             detalhe: 'Verifica o texto sem substituir os dados atuais.',
           ),
-          opcao(
-            Icons.restore,
-            'Restaurar backup',
-            _restaurar,
-            detalhe: 'Cole o texto de um backup anterior.',
-          ),
+          if (!widget.gestao)
+            opcao(
+              Icons.restore,
+              'Restaurar backup',
+              _restaurar,
+              detalhe: 'Cole o texto de um backup anterior.',
+            ),
           const SizedBox(height: 20),
           Text('Planilhas', style: titulo),
           const SizedBox(height: 4),
@@ -303,19 +311,21 @@ class _ConfiguracoesScreenState extends State<ConfiguracoesScreen> {
             ),
           ),
           const SizedBox(height: 20),
-          Text('Dados', style: titulo),
-          const SizedBox(height: 4),
-          opcao(
-            Icons.auto_awesome_outlined,
-            'Carregar dados de exemplo',
-            _exemplo,
-          ),
-          opcao(
-            Icons.delete_outline,
-            'Apagar todos os dados',
-            _apagar,
-            perigo: true,
-          ),
+          if (!widget.gestao) ...[
+            Text('Dados', style: titulo),
+            const SizedBox(height: 4),
+            opcao(
+              Icons.auto_awesome_outlined,
+              'Carregar dados de exemplo',
+              _exemplo,
+            ),
+            opcao(
+              Icons.delete_outline,
+              'Apagar todos os dados',
+              _apagar,
+              perigo: true,
+            ),
+          ],
           const SizedBox(height: 24),
           const VerificarAtualizacao(),
           Text(

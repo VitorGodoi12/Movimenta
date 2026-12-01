@@ -30,10 +30,16 @@ class MercadoScreen extends StatefulWidget {
     super.key,
     required this.mercadoId,
     required this.cargo,
+    this.apenasGestao = false,
+    this.atualizarEstoque,
+    this.trazerDadosLocais,
   });
 
   final String mercadoId;
   final String cargo;
+  final bool apenasGestao;
+  final Future<void> Function()? atualizarEstoque;
+  final VoidCallback? trazerDadosLocais;
 
   @override
   State<MercadoScreen> createState() => _MercadoScreenState();
@@ -68,7 +74,7 @@ class _MercadoScreenState extends State<MercadoScreen> {
   @override
   void initState() {
     super.initState();
-    if (_gerencia && _fila.pendentes > 0)
+    if (!widget.apenasGestao && _gerencia && _fila.pendentes > 0)
       unawaited(_sincronizar(avisar: false));
   }
 
@@ -192,12 +198,13 @@ class _MercadoScreenState extends State<MercadoScreen> {
     final codigo = await lerCodigo(context);
     if (codigo == null || !mounted) return;
     try {
-      final produto = await _mercado
+      var consulta = _mercado
           .collection('produtos')
-          .doc('cod_' + chaveCodigoProduto(codigo))
-          .get();
+          .where('codigoBarras', isEqualTo: codigo);
+      if (!_gerencia) consulta = consulta.where('naLoja', isEqualTo: true);
+      final encontrados = (await consulta.limit(1).get()).docs;
       if (!mounted) return;
-      if (!produto.exists) {
+      if (encontrados.isEmpty) {
         if (_gerencia) {
           await _novaEntrada(codigo);
         } else {
@@ -205,11 +212,12 @@ class _MercadoScreenState extends State<MercadoScreen> {
         }
         return;
       }
+      final produto = encontrados.first;
       if (_gerencia) {
         final entrada = await showDialog<bool>(
           context: context,
           builder: (dialogo) => SimpleDialog(
-            title: Text(produto.data()?['nome'] as String? ?? 'Produto'),
+            title: Text(produto.data()['nome'] as String? ?? 'Produto'),
             children: [
               SimpleDialogOption(
                 onPressed: () => Navigator.pop(dialogo, false),
@@ -433,12 +441,24 @@ class _MercadoScreenState extends State<MercadoScreen> {
         trailing: const Icon(Icons.chevron_right),
         onTap: () => _abrir(const ConfiguracoesScreen(compartilhado: true)),
       ),
-      if (widget.cargo == 'dono')
+      if (!widget.apenasGestao && widget.cargo == 'dono')
         ListTile(
           leading: const Icon(Icons.phone_android),
           title: const Text('Estoque deste aparelho'),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => _abrir(const ShellScreen()),
+        ),
+      if (widget.atualizarEstoque != null)
+        ListTile(
+          leading: const Icon(Icons.refresh),
+          title: const Text('Atualizar dados do mercado'),
+          onTap: widget.atualizarEstoque,
+        ),
+      if (widget.trazerDadosLocais != null)
+        ListTile(
+          leading: const Icon(Icons.cloud_upload_outlined),
+          title: const Text('Trazer estoque deste aparelho'),
+          onTap: widget.trazerDadosLocais,
         ),
       ListTile(
         leading: const Icon(Icons.logout),
@@ -455,6 +475,12 @@ class _MercadoScreenState extends State<MercadoScreen> {
     stream: _dados,
     builder: (context, mercado) {
       final info = mercado.data?.data();
+      if (widget.apenasGestao) {
+        return Scaffold(
+          appBar: AppBar(title: const Text('Equipe e mercado')),
+          body: _mais(info),
+        );
+      }
       final nome = info?['nome'] as String? ?? 'Mercado';
       return PopScope(
         canPop: _aba == 0,
@@ -484,7 +510,7 @@ class _MercadoScreenState extends State<MercadoScreen> {
           ),
           body: Column(
             children: [
-              if (_gerencia && _fila.pendentes > 0)
+              if (!widget.apenasGestao && _gerencia && _fila.pendentes > 0)
                 ListTile(
                   leading: const Icon(Icons.sync_problem_outlined),
                   subtitle: const Text(
@@ -839,9 +865,24 @@ class _ProdutoMercadoState extends State<_ProdutoMercado> {
     );
     if (edicao != null && mounted) {
       final data = edicao.$2;
-      _atualizar(lote.reference, {
-        'validade': data == null ? null : Timestamp.fromDate(data),
-      });
+      try {
+        final batch = widget.referencia.firestore.batch();
+        final agora = FieldValue.serverTimestamp();
+        batch.update(lote.reference, {
+          'validade': data == null ? null : Timestamp.fromDate(data),
+          'atualizadoEm': agora,
+        });
+        batch.update(widget.referencia, {'atualizadoEm': agora});
+        await batch.commit();
+      } on FirebaseException catch (_) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Não foi possível salvar a validade.'),
+            ),
+          );
+        }
+      }
     }
   }
 

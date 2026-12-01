@@ -38,6 +38,21 @@ class Notificacoes {
     }
   }
 
+  static Future<void> limpar() async {
+    if (!disponivel) return;
+    try {
+      await _canal.invokeMethod<void>('sincronizar', {
+        'baixo': 0,
+        'dias': 7,
+        'datas': <String>[],
+      });
+    } on PlatformException {
+      // A troca de conta continua se o serviço nativo não responder.
+    } on MissingPluginException {
+      // O canal só é instalado no aplicativo Android.
+    }
+  }
+
   static Future<bool> permitido() async =>
       disponivel && (await _canal.invokeMethod<bool>('permitido') ?? false);
 

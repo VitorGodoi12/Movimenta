@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:stokio/screens/mercado/mercado_screen.dart';
+import 'package:stokio/screens/mercado/mercado_unificado_screen.dart';
 import 'package:stokio/services/mercado_firebase.dart';
 
 class AcessoMercadoScreen extends StatelessWidget {
@@ -317,8 +318,20 @@ class _VinculoState extends State<_Vinculo> {
         );
       }
       if (perfil?['status'] == 'ativo') {
+        final cargo = perfil!['cargo'] as String;
+        final id = perfil['mercadoId'] as String;
+        final chave = ValueKey('${widget.usuario.uid}:$id:$cargo');
+        if (MercadoFirebase.spark && (cargo == 'dono' || cargo == 'gerente')) {
+          return MercadoUnificadoScreen(
+            key: chave,
+            uid: widget.usuario.uid,
+            mercadoId: id,
+            cargo: cargo,
+            membro: perfil,
+          );
+        }
         return MercadoScreen(
-          key: ValueKey([perfil!['mercadoId'], perfil['cargo']].join(':')),
+          key: chave,
           mercadoId: perfil['mercadoId'] as String,
           cargo: perfil['cargo'] as String,
         );

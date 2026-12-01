@@ -19,7 +19,8 @@ import 'package:stokio/widgets/avatar_perfil.dart';
 import 'package:stokio/services/perfil_service.dart';
 
 class ShellScreen extends StatefulWidget {
-  const ShellScreen({super.key});
+  const ShellScreen({super.key, this.gestao});
+  final WidgetBuilder? gestao;
 
   @override
   State<ShellScreen> createState() => _ShellScreenState();
@@ -49,6 +50,7 @@ class _ShellScreenState extends State<ShellScreen> {
           child: SafeArea(
             child: _MaisScreen(
               fecharMenu: () => _menu.currentState?.closeDrawer(),
+              gestao: widget.gestao,
             ),
           ),
         ),
@@ -62,7 +64,7 @@ class _ShellScreenState extends State<ShellScreen> {
             const EstoqueScreen(loja: false),
             const SizedBox.shrink(),
             const EstoqueScreen(loja: true),
-            const _MaisScreen(),
+            _MaisScreen(gestao: widget.gestao),
           ],
         ),
         bottomNavigationBar: NavegacaoMovimenta(
@@ -76,7 +78,8 @@ class _ShellScreenState extends State<ShellScreen> {
 }
 
 class _MaisScreen extends StatelessWidget {
-  const _MaisScreen({this.fecharMenu});
+  const _MaisScreen({this.fecharMenu, this.gestao});
+  final WidgetBuilder? gestao;
   final VoidCallback? fecharMenu;
 
   Future<void> _exportar(BuildContext context) async {
@@ -161,13 +164,24 @@ class _MaisScreen extends StatelessWidget {
           ),
         ],
       ),
+      if (gestao != null)
+        (
+          'Mercado',
+          [
+            (
+              Icons.store_outlined,
+              'Equipe e mercado',
+              () => abrir(Builder(builder: gestao!)),
+            ),
+          ],
+        ),
       (
         'Preferências',
         [
           (
             Icons.settings_outlined,
             'Configurações e backup',
-            () => abrir(const ConfiguracoesScreen()),
+            () => abrir(ConfiguracoesScreen(gestao: gestao != null)),
           ),
         ],
       ),

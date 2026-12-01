@@ -25,7 +25,7 @@ A consulta externa envia o código ou o nome buscado e o identificador do aplica
 
 ## Mercado compartilhado
 
-Com o Firebase configurado, o cadastro de dono cria um espaço privado para os produtos, preços e lotes do mercado. A consulta por código procura primeiro nesse espaço, depois no catálogo comum e na API. O APK conectado oferece acesso ao mercado compartilhado e mantém o acesso ao estoque deste aparelho pela tela inicial. Consulte [a configuração do Firebase e o roteiro de teste](docs/firebase.md) para ativar o modo conectado.
+Com o Firebase configurado, o cadastro de dono cria um espaço privado para os produtos, preços e lotes do mercado. A consulta por código procura primeiro nesse espaço, depois no catálogo comum e na API. Após entrar no mercado compartilhado, donos e gerentes usam as telas completas de Início, Estoque, Loja e Mais com dados do Firebase. O estoque deste aparelho continua disponível pela tela inicial. O dono pode copiar seus dados locais para um mercado vazio em Mais → Equipe e mercado. Consulte [a configuração do Firebase e o roteiro de teste](docs/firebase.md) para ativar o modo conectado.
 
 ## Desenvolver e compilar no Android
 
@@ -49,8 +49,7 @@ estável do GitHub Releases. O Android pede confirmação antes de instalar.
 Em **Mais → Importar estoque pronto**, abra um arquivo CSV ou TXT ou cole a
 contagem. O CSV precisa de colunas **Produto** e **Quantidade**, separadas por
 ponto e vírgula ou vírgula, e aceita **Saldo no Estoque** no lugar de **Quantidade**.
-A revisão atualiza somente o estoque do aparelho. A Loja e o mercado na nuvem
-mantêm seus saldos. Para transferir todos os dados locais, use o backup.
+A revisão atualiza o estoque aberto no aplicativo.
 
 ### Publicar uma versão pronta
 
