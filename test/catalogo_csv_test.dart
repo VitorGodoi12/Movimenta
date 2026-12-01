@@ -26,7 +26,7 @@ void main() {
     );
     await tester.pump();
 
-    final nome = find.widgetWithText(TextFormField, 'Nome do produto');
+    final nome = find.byKey(const ValueKey('produto-nome'));
     expect(tester.widget<TextFormField>(nome).controller?.text, doBanco?.nome);
     expect(find.text('Buscar no catálogo online'), findsNothing);
   });

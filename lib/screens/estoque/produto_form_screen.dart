@@ -948,9 +948,42 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
     Navigator.pop(context);
   }
 
+  Future<void> _escolherCategoria() async {
+    final selecionada = await showDialog<String>(
+      context: context,
+      builder: (dialogo) => SimpleDialog(
+        title: const Text('Categorias'),
+        children: [
+          for (final categoria in {
+            ...categoriasMercado,
+            if (widget.confirmarMercado == null) ...estoque.categorias,
+          })
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(dialogo, categoria),
+              child: Text(categoria),
+            ),
+        ],
+      ),
+    );
+    if (selecionada != null && mounted) {
+      setState(() => _categoria.text = selecionada);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
+    final tema = Theme.of(context);
+    final t = tema.textTheme;
+    final contorno = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(10),
+      borderSide: BorderSide(color: context.cores.outlineVariant),
+    );
+    final atalhos = FilledButton.styleFrom(
+      backgroundColor: context.cores.surfaceContainerHigh,
+      foregroundColor: context.cores.onSurface,
+      minimumSize: const Size.fromHeight(48),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+    );
     final apenasNumeros = [FilteringTextInputFormatter.digitsOnly];
     final sugestoes = widget.confirmarMercado == null
         ? estoque.categorias.take(6).toList()
@@ -981,6 +1014,89 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
         ),
       ),
     );
+    Widget campo(String rotulo, Widget filho) => Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            rotulo,
+            style: t.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 6),
+          filho,
+        ],
+      ),
+    );
+    Widget bloco(IconData icone, String titulo, List<Widget> conteudo) =>
+        Padding(
+          padding: const EdgeInsets.only(top: 14, bottom: 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Icon(icone, color: context.cores.primary),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      titulo,
+                      style: t.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              ...conteudo,
+            ],
+          ),
+        );
+    final venda = TextFormField(
+      key: const ValueKey('produto-preco-venda'),
+      controller: _preco,
+      keyboardType: decimal,
+      inputFormatters: const [MascaraReais()],
+      decoration: InputDecoration(
+        labelText: _editando ? 'Preço de venda' : null,
+        hintText: _editando ? null : '0,00',
+        prefixText: 'R\$ ',
+        suffixIcon: IconButton(
+          tooltip: 'Fotografar preço',
+          icon: const Icon(Icons.camera_alt_outlined),
+          onPressed: _lendoFoto ? null : _fotografarPreco,
+        ),
+      ),
+      validator: _valor,
+    );
+    final nome = TextFormField(
+      key: const ValueKey('produto-nome'),
+      controller: _nome,
+      textCapitalization: TextCapitalization.characters,
+      decoration: InputDecoration(
+        labelText: _editando ? 'Nome do produto' : null,
+        hintText: _editando ? null : 'Ex.: Leite integral 1 L',
+      ),
+      validator: _obrigatorio,
+    );
+    final categoria = TextFormField(
+      key: const ValueKey('produto-categoria'),
+      controller: _categoria,
+      textCapitalization: TextCapitalization.sentences,
+      decoration: InputDecoration(
+        labelText: _editando ? 'Categoria' : null,
+        hintText: _editando ? null : 'Selecionar categoria',
+        suffixIcon: _editando
+            ? null
+            : IconButton(
+                tooltip: 'Selecionar categoria',
+                icon: const Icon(Icons.keyboard_arrow_down),
+                onPressed: _escolherCategoria,
+              ),
+      ),
+      validator: _obrigatorio,
+    );
     final tecladoAberto = MediaQuery.viewInsetsOf(context).bottom > 0;
     final podeSalvar = !_lendoFoto && !_salvandoFicha;
     final rotuloSalvar = _editando
@@ -1004,451 +1120,544 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
           ? null
           : SafeArea(
               minimum: const EdgeInsets.fromLTRB(18, 8, 18, 12),
-              child: FilledButton.icon(
+              child: FilledButton(
                 onPressed: podeSalvar ? _salvar : null,
-                icon: const Icon(Icons.check),
-                label: Text(rotuloSalvar),
+                child: Text(rotuloSalvar),
               ),
             ),
-      body: Form(
-        key: _chave,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  OutlinedButton.icon(
+      body: Theme(
+        data: _editando
+            ? tema
+            : tema.copyWith(
+                inputDecorationTheme: tema.inputDecorationTheme.copyWith(
+                  enabledBorder: contorno,
+                  focusedBorder: contorno.copyWith(
+                    borderSide: BorderSide(
+                      color: context.cores.primary,
+                      width: 1.5,
+                    ),
+                  ),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                ),
+              ),
+        child: Form(
+          key: _chave,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton.tonalIcon(
+                        style: atalhos,
+                        onPressed: _escanear,
+                        icon: const Icon(Icons.qr_code_scanner),
+                        label: const Text('Ler código'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: FilledButton.tonalIcon(
+                        style: atalhos,
+                        onPressed: () => _abrirCatalogo(_nome.text.trim()),
+                        icon: const Icon(Icons.search),
+                        label: const Text('Catálogo'),
+                      ),
+                    ),
+                  ],
+                ),
+                Center(
+                  child: TextButton.icon(
                     onPressed: _ouvindo ? null : _ditar,
                     icon: const Icon(Icons.mic_none),
                     label: Text(_ouvindo ? 'Ouvindo…' : 'Preencher por voz'),
                   ),
-                  OutlinedButton.icon(
-                    onPressed: _escanear,
-                    icon: const Icon(Icons.qr_code_scanner),
-                    label: const Text('Ler código'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: _abrirCatalogo,
-                    icon: const Icon(Icons.search),
-                    label: const Text('Buscar no catálogo'),
-                  ),
-                  if (!_editando &&
-                      widget.confirmarMercado == null &&
-                      estoque.produtos.isNotEmpty)
-                    TextButton(
-                      onPressed: _abrirCadastrado,
-                      child: const Text('Abrir produto cadastrado'),
-                    ),
-                ],
-              ),
-              secao(Icons.inventory_2_outlined, 'Identificação', [
-                TextFormField(
-                  controller: _codigo,
-                  keyboardType: TextInputType.number,
-                  decoration: InputDecoration(
-                    labelText: 'Código de barras (opcional)',
-                    suffixIcon: IconButton(
-                      tooltip: 'Escanear código de barras',
-                      icon: const Icon(Icons.qr_code_scanner),
-                      onPressed: _escanear,
-                    ),
-                  ),
-                  validator: _validarCodigo,
-                  onChanged: (leitura) {
-                    final codigo = codigoDeProduto(leitura);
-                    if (codigo != null && codigo != leitura.trim()) {
-                      _codigo.value = TextEditingValue(
-                        text: codigo,
-                        selection: TextSelection.collapsed(
-                          offset: codigo.length,
-                        ),
-                      );
-                    }
-                    _consultarCatalogo(codigo ?? leitura);
-                  },
                 ),
-                if (_buscandoCatalogo)
-                  const Padding(
-                    padding: EdgeInsets.only(top: 10),
-                    child: LinearProgressIndicator(
-                      semanticsLabel: 'Consultando catálogo',
-                    ),
-                  )
-                else if (_podeBuscarOnline && _sugestaoCatalogo == null)
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      onPressed: () =>
-                          _consultarCatalogo(_codigo.text, online: true),
-                      icon: const Icon(Icons.search),
-                      label: const Text('Buscar no catálogo online'),
-                    ),
-                  ),
-                if (widget.vincularProduto != null)
-                  TextButton(
-                    onPressed: () async {
-                      final codigo = codigoDeProduto(_codigo.text);
-                      if (codigo == null) return;
-                      final produto = await widget.vincularProduto!(context);
-                      if (!mounted || produto == null) return;
-                      Navigator.pushReplacement<void, void>(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => ProdutoFormScreen(
-                            produto: produto,
-                            codigoInicial: codigo,
-                          ),
-                        ),
-                      );
-                    },
-                    child: const Text('Vincular a produto sem código'),
-                  ),
-                if (_mensagemConsulta != null) Text(_mensagemConsulta!),
-                if (_sugestaoCatalogo case final sugestao?)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 10),
-                    child: Material(
-                      color: context.cores.primaryContainer,
-                      borderRadius: BorderRadius.circular(14),
-                      child: ListTile(
-                        leading: const Icon(Icons.inventory_2_outlined),
-                        title: Text(sugestao.nome),
-                        subtitle: Text(
-                          [
-                            if (_marcaCatalogo != null) _marcaCatalogo!,
-                            sugestao.categoria,
-                            _fonteCatalogo,
-                          ].join(' · '),
-                        ),
-                        trailing: const Icon(Icons.add),
-                        onTap: () => setState(() {
-                          _nome.text = CatalogoLocal.formatarNome(
-                            sugestao.nome,
-                          );
-                          _categoria.text = sugestao.categoria;
-                          _sugestaoCatalogo = null;
-                        }),
+                (_editando
+                    ? secao
+                    : bloco)(Icons.inventory_2_outlined, 'Identificação', [
+                  if (!_editando) campo('Nome do produto', nome),
+                  if (!_editando) const SizedBox(height: 2),
+                  if (!_editando)
+                    Text(
+                      'Código de barras (opcional)',
+                      style: t.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
-                  ),
-                const SizedBox(height: 14),
-                TextFormField(
-                  controller: _nome,
-                  textCapitalization: TextCapitalization.characters,
-                  decoration: const InputDecoration(
-                    labelText: 'Nome do produto',
-                  ),
-                  validator: _obrigatorio,
-                ),
-                const SizedBox(height: 14),
-                TextFormField(
-                  controller: _categoria,
-                  textCapitalization: TextCapitalization.sentences,
-                  decoration: const InputDecoration(labelText: 'Categoria'),
-                  validator: _obrigatorio,
-                ),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    icon: const Icon(Icons.category_outlined),
-                    label: const Text('Escolher categoria'),
-                    onPressed: () async {
-                      final selecionada = await showDialog<String>(
-                        context: context,
-                        builder: (dialogo) => SimpleDialog(
-                          title: const Text('Categorias'),
-                          children: [
-                            for (final categoria in {
-                              ...categoriasMercado,
-                              if (widget.confirmarMercado == null)
-                                ...estoque.categorias,
-                            })
-                              SimpleDialogOption(
-                                onPressed: () =>
-                                    Navigator.pop(dialogo, categoria),
-                                child: Text(categoria),
-                              ),
-                          ],
-                        ),
-                      );
-                      if (selecionada != null && mounted) {
-                        setState(() => _categoria.text = selecionada);
+                  if (!_editando) const SizedBox(height: 6),
+                  TextFormField(
+                    controller: _codigo,
+                    keyboardType: TextInputType.number,
+                    decoration: InputDecoration(
+                      labelText: _editando
+                          ? 'Código de barras (opcional)'
+                          : null,
+                      hintText: _editando ? null : 'Digite o código',
+                      suffixIcon: IconButton(
+                        tooltip: 'Escanear código de barras',
+                        icon: const Icon(Icons.qr_code_scanner),
+                        onPressed: _escanear,
+                      ),
+                    ),
+                    validator: _validarCodigo,
+                    onChanged: (leitura) {
+                      final codigo = codigoDeProduto(leitura);
+                      if (codigo != null && codigo != leitura.trim()) {
+                        _codigo.value = TextEditingValue(
+                          text: codigo,
+                          selection: TextSelection.collapsed(
+                            offset: codigo.length,
+                          ),
+                        );
                       }
+                      _consultarCatalogo(codigo ?? leitura);
                     },
                   ),
-                ),
-                if (sugestoes.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      for (final c in sugestoes)
-                        ActionChip(
-                          label: Text(c),
-                          onPressed: () => setState(() => _categoria.text = c),
-                        ),
-                    ],
-                  ),
-                ],
-                if (buscaCatalogoDisponivel)
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      icon: const Icon(Icons.manage_search_outlined),
-                      label: const Text('Buscar produto pelo nome'),
+                  if (_buscandoCatalogo)
+                    const Padding(
+                      padding: EdgeInsets.only(top: 10),
+                      child: LinearProgressIndicator(
+                        semanticsLabel: 'Consultando catálogo',
+                      ),
+                    )
+                  else if (_podeBuscarOnline && _sugestaoCatalogo == null)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: () =>
+                            _consultarCatalogo(_codigo.text, online: true),
+                        icon: const Icon(Icons.search),
+                        label: const Text('Buscar no catálogo online'),
+                      ),
+                    ),
+                  if (widget.vincularProduto != null)
+                    TextButton(
                       onPressed: () async {
-                        final nome = _nome.text.trim();
-                        if (nome.length < 3) {
-                          _aviso(
-                            'Digite pelo menos três letras no nome do produto.',
-                          );
-                          return;
-                        }
-                        final sugestao = await buscarNoCatalogo(context, nome);
-                        if (sugestao == null || !mounted) return;
-                        _aplicarSugestao((
-                          nome: sugestao.nome,
-                          categoria: sugestao.categoria,
-                        ));
-                        if (_codigo.text.trim().isEmpty)
-                          _codigo.text = sugestao.codigo;
+                        final codigo = codigoDeProduto(_codigo.text);
+                        if (codigo == null) return;
+                        final produto = await widget.vincularProduto!(context);
+                        if (!mounted || produto == null) return;
+                        Navigator.pushReplacement<void, void>(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => ProdutoFormScreen(
+                              produto: produto,
+                              codigoInicial: codigo,
+                            ),
+                          ),
+                        );
                       },
+                      child: const Text('Vincular a produto sem código'),
                     ),
-                  ),
-              ]),
-              secao(Icons.sell_outlined, 'Preços', [
-                TextFormField(
-                  controller: _preco,
-                  keyboardType: decimal,
-                  inputFormatters: const [MascaraReais()],
-                  decoration: InputDecoration(
-                    labelText: 'Preço de venda',
-                    prefixText: 'R\$ ',
-                    suffixIcon: IconButton(
-                      tooltip: 'Fotografar preço',
-                      icon: const Icon(Icons.camera_alt_outlined),
-                      onPressed: _lendoFoto ? null : _fotografarPreco,
+                  if (_mensagemConsulta != null) Text(_mensagemConsulta!),
+                  if (_sugestaoCatalogo case final sugestao?)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: Material(
+                        color: context.cores.primaryContainer,
+                        borderRadius: BorderRadius.circular(14),
+                        child: ListTile(
+                          leading: const Icon(Icons.inventory_2_outlined),
+                          title: Text(sugestao.nome),
+                          subtitle: Text(
+                            [
+                              if (_marcaCatalogo != null) _marcaCatalogo!,
+                              sugestao.categoria,
+                              _fonteCatalogo,
+                            ].join(' · '),
+                          ),
+                          trailing: const Icon(Icons.add),
+                          onTap: () => setState(() {
+                            _nome.text = CatalogoLocal.formatarNome(
+                              sugestao.nome,
+                            );
+                            _categoria.text = sugestao.categoria;
+                            _sugestaoCatalogo = null;
+                          }),
+                        ),
+                      ),
                     ),
-                  ),
-                  validator: _valor,
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _custo,
-                  keyboardType: decimal,
-                  inputFormatters: const [MascaraReais()],
-                  decoration: const InputDecoration(
-                    labelText: 'Preço de compra',
-                    prefixText: 'R\$ ',
-                  ),
-                  validator: _editando ? _valorOpcional : _valor,
-                ),
-              ]),
-              secao(Icons.swap_horiz_rounded, 'Quantidades e destino', [
-                if (!_editando)
-                  TextButton.icon(
-                    onPressed: _calcularVolumes,
-                    icon: const Icon(Icons.calculate_outlined),
-                    label: const Text('Calcular unidades de caixas ou fardos'),
-                  ),
-                SegmentedButton<bool>(
-                  multiSelectionEnabled: true,
-                  showSelectedIcon: false,
-                  segments: const [
-                    ButtonSegment(
-                      value: false,
-                      icon: Icon(Icons.inventory_2_outlined),
-                      label: Text('Estoque'),
+                  const SizedBox(height: 14),
+                  if (_editando) ...[
+                    nome,
+                    const SizedBox(height: 14),
+                    categoria,
+                  ] else
+                    campo('Categoria', categoria),
+                  if (_editando)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        icon: const Icon(Icons.category_outlined),
+                        label: const Text('Escolher categoria'),
+                        onPressed: _escolherCategoria,
+                      ),
                     ),
-                    ButtonSegment(
-                      value: true,
-                      icon: Icon(Icons.storefront_outlined),
-                      label: Text('Loja'),
+                  if (_editando && sugestoes.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        for (final c in sugestoes)
+                          ActionChip(
+                            label: Text(c),
+                            onPressed: () =>
+                                setState(() => _categoria.text = c),
+                          ),
+                      ],
                     ),
                   ],
-                  selected: _areas,
-                  onSelectionChanged: (areas) => setState(() {
-                    _areas = areas;
-                    _sincronizarDistribuicao();
-                  }),
-                ),
-                const SizedBox(height: 12),
-                if (_editando)
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Text(
-                        'Saldo total: ' + widget.produto!.quantidade.toString(),
-                        style: t.titleLarge,
-                      ),
-                    ),
-                  ),
-                for (final (area, controle, rotulo) in [
-                  (false, _quantidade, 'Quantidade no estoque'),
-                  (true, _quantidadeLoja, 'Quantidade na loja'),
-                ])
-                  if (_areas.contains(area))
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: TextFormField(
-                        controller: controle,
-                        keyboardType: TextInputType.number,
-                        inputFormatters: apenasNumeros,
-                        decoration: InputDecoration(
-                          labelText: _editando
-                              ? 'Quantidade atual · ${area ? 'Loja' : 'Estoque'}'
-                              : rotulo,
-                          helperText:
-                              _editando &&
-                                  (_saldos[area] ?? 0) !=
-                                      (area ? _lojaAnterior : _estoqueAnterior)
-                              ? _resumoAjuste(area, _saldos[area] ?? 0)
-                              : null,
-                          helperMaxLines: 3,
-                        ),
-                        onChanged: (_) => setState(_sincronizarDistribuicao),
-                        validator: _inteiro,
-                      ),
-                    ),
-                TextFormField(
-                  controller: _minimo,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: apenasNumeros,
-                  decoration: const InputDecoration(
-                    labelText: 'Quantidade mínima',
-                  ),
-                  validator: _inteiro,
-                ),
-                const SizedBox(height: 14),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: DropdownButtonFormField<String>(
-                        initialValue: _unidade.text,
-                        isExpanded: true,
-                        decoration: const InputDecoration(
-                          labelText: 'Embalagem',
-                        ),
-                        items: [
-                          const DropdownMenuItem(
-                            value: 'un',
-                            child: Text('Solto'),
-                          ),
-                          const DropdownMenuItem(
-                            value: 'cx',
-                            child: Text('Caixa'),
-                          ),
-                          const DropdownMenuItem(
-                            value: 'fardo',
-                            child: Text('Fardo'),
-                          ),
-                          if (!const {
-                            'un',
-                            'cx',
-                            'fardo',
-                          }.contains(_unidade.text))
-                            DropdownMenuItem(
-                              value: _unidade.text,
-                              child: Text(_unidade.text),
-                            ),
-                        ],
-                        onChanged: (unidade) {
-                          if (unidade != null)
-                            setState(() => _unidade.text = unidade);
+                  if (_editando && buscaCatalogoDisponivel)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        icon: const Icon(Icons.manage_search_outlined),
+                        label: const Text('Buscar produto pelo nome'),
+                        onPressed: () async {
+                          final nome = _nome.text.trim();
+                          if (nome.length < 3) {
+                            _aviso(
+                              'Digite pelo menos três letras no nome do produto.',
+                            );
+                            return;
+                          }
+                          final sugestao = await buscarNoCatalogo(
+                            context,
+                            nome,
+                          );
+                          if (sugestao == null || !mounted) return;
+                          _aplicarSugestao((
+                            nome: sugestao.nome,
+                            categoria: sugestao.categoria,
+                          ));
+                          if (_codigo.text.trim().isEmpty)
+                            _codigo.text = sugestao.codigo;
                         },
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      flex: 2,
-                      child: TextFormField(
-                        controller: _local,
-                        textCapitalization: TextCapitalization.sentences,
-                        decoration: const InputDecoration(
-                          labelText: 'Local (opcional)',
-                          hintText: 'Prateleira 2',
-                        ),
+                ]),
+                if (!_editando)
+                  bloco(Icons.widgets_outlined, 'Estoque e preço', [
+                    LayoutBuilder(
+                      builder: (context, medidas) {
+                        final quantidade = Column(
+                          children: [
+                            for (final area in _areas)
+                              campo(
+                                _areas.length == 1
+                                    ? 'Quantidade'
+                                    : (area
+                                          ? 'Quantidade na loja'
+                                          : 'Quantidade no estoque'),
+                                TextFormField(
+                                  key: ValueKey(
+                                    area
+                                        ? 'produto-quantidade-loja'
+                                        : 'produto-quantidade-estoque',
+                                  ),
+                                  controller: area
+                                      ? _quantidadeLoja
+                                      : _quantidade,
+                                  keyboardType: TextInputType.number,
+                                  inputFormatters: apenasNumeros,
+                                  decoration: const InputDecoration(
+                                    hintText: '0',
+                                  ),
+                                  validator: _inteiro,
+                                  onChanged: (_) =>
+                                      setState(_sincronizarDistribuicao),
+                                ),
+                              ),
+                          ],
+                        );
+                        final preco = campo('Preço de venda', venda);
+                        return medidas.maxWidth < 320 ||
+                                MediaQuery.textScalerOf(context).scale(14) > 18
+                            ? Column(children: [quantidade, preco])
+                            : Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(child: quantidade),
+                                  const SizedBox(width: 12),
+                                  Expanded(child: preco),
+                                ],
+                              );
+                      },
+                    ),
+                    campo(
+                      'Destino',
+                      DropdownButtonFormField<int>(
+                        key: const ValueKey('produto-destino'),
+                        initialValue: _areas.length == 2
+                            ? 2
+                            : (_areas.contains(true) ? 1 : 0),
+                        isExpanded: true,
+                        items: const [
+                          DropdownMenuItem(value: 0, child: Text('Estoque')),
+                          DropdownMenuItem(value: 1, child: Text('Loja')),
+                          DropdownMenuItem(
+                            value: 2,
+                            child: Text('Estoque e loja'),
+                          ),
+                        ],
+                        onChanged: (valor) {
+                          if (valor == null) return;
+                          setState(() {
+                            _areas = switch (valor) {
+                              0 => {false},
+                              1 => {true},
+                              _ => {false, true},
+                            };
+                            _sincronizarDistribuicao();
+                          });
+                        },
                       ),
                     ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                TextFormField(
-                  controller: _caixa,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'Unidades por caixa (opcional)',
+                  ]),
+                if (!_editando &&
+                    widget.confirmarMercado == null &&
+                    estoque.produtos.isNotEmpty)
+                  Center(
+                    child: TextButton(
+                      onPressed: _abrirCadastrado,
+                      child: const Text('Abrir produto cadastrado'),
+                    ),
                   ),
-                  validator: _validarFator,
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _fardo,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'Unidades por fardo (opcional)',
-                  ),
-                  validator: _validarFator,
-                ),
-                const SizedBox(height: 12),
-              ]),
-              secao(Icons.event_outlined, 'Localizações e validades', [
-                if (_legadoAmbiguo) ...[
-                  for (final lote in widget.produto!.lotes.entries)
-                    if (lote.key != null)
-                      ListTile(
-                        title: Text(formatarData(lote.key!)),
-                        subtitle: Text(
-                          '${lote.value} unidades · área não identificada',
-                        ),
-                      ),
-                ] else
-                  DistribuirProduto(
-                    distribuicao: _distribuicao,
-                    saldos: _saldos,
-                    atualizar: () => setState(() {}),
-                    mercadoCompartilhado: widget.confirmarMercado != null,
-                    validadeSugerida: _validadeSugerida,
-                    locaisMercado: widget.locaisMercado,
-                  ),
-              ]),
-              if (widget.confirmarMercado != null && !MercadoFirebase.spark)
-                CheckboxListTile(
-                  title: const Text(
-                    'Compartilhar a identificação no catálogo global',
-                  ),
-                  value: _publicarCatalogo,
-                  onChanged: (valor) =>
-                      setState(() => _publicarCatalogo = valor ?? false),
-                ),
-              if (widget.confirmarMercado == null)
-                secao(Icons.local_shipping_outlined, 'Compras', [
-                  DropdownButtonFormField<String?>(
-                    value: _fornecedorId,
-                    isExpanded: true,
+                secao(Icons.sell_outlined, _editando ? 'Preços' : 'Custo', [
+                  if (_editando) ...[venda, const SizedBox(height: 12)],
+                  TextFormField(
+                    controller: _custo,
+                    keyboardType: decimal,
+                    inputFormatters: const [MascaraReais()],
                     decoration: const InputDecoration(
-                      labelText: 'Fornecedor (opcional)',
+                      labelText: 'Preço de compra',
+                      prefixText: 'R\$ ',
                     ),
-                    items: [
-                      const DropdownMenuItem<String?>(
-                        value: null,
-                        child: Text('Nenhum'),
-                      ),
-                      for (final f in estoque.fornecedores)
-                        DropdownMenuItem<String?>(
-                          value: f.id,
-                          child: Text(f.nome, overflow: TextOverflow.ellipsis),
-                        ),
-                    ],
-                    onChanged: (v) => setState(() => _fornecedorId = v),
+                    validator: _editando ? _valorOpcional : _valor,
                   ),
                 ]),
-            ],
+                secao(
+                  Icons.swap_horiz_rounded,
+                  _editando ? 'Quantidades e destino' : 'Embalagem e reposição',
+                  [
+                    if (!_editando)
+                      TextButton.icon(
+                        onPressed: _calcularVolumes,
+                        icon: const Icon(Icons.calculate_outlined),
+                        label: const Text(
+                          'Calcular unidades de caixas ou fardos',
+                        ),
+                      ),
+                    if (_editando)
+                      SegmentedButton<bool>(
+                        multiSelectionEnabled: true,
+                        showSelectedIcon: false,
+                        segments: const [
+                          ButtonSegment(
+                            value: false,
+                            icon: Icon(Icons.inventory_2_outlined),
+                            label: Text('Estoque'),
+                          ),
+                          ButtonSegment(
+                            value: true,
+                            icon: Icon(Icons.storefront_outlined),
+                            label: Text('Loja'),
+                          ),
+                        ],
+                        selected: _areas,
+                        onSelectionChanged: (areas) => setState(() {
+                          _areas = areas;
+                          _sincronizarDistribuicao();
+                        }),
+                      ),
+                    const SizedBox(height: 12),
+                    if (_editando)
+                      Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Text(
+                            'Saldo total: ' +
+                                widget.produto!.quantidade.toString(),
+                            style: t.titleLarge,
+                          ),
+                        ),
+                      ),
+                    for (final (area, controle, rotulo) in [
+                      (false, _quantidade, 'Quantidade no estoque'),
+                      (true, _quantidadeLoja, 'Quantidade na loja'),
+                    ])
+                      if (_editando && _areas.contains(area))
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: TextFormField(
+                            controller: controle,
+                            keyboardType: TextInputType.number,
+                            inputFormatters: apenasNumeros,
+                            decoration: InputDecoration(
+                              labelText: _editando
+                                  ? 'Quantidade atual · ${area ? 'Loja' : 'Estoque'}'
+                                  : rotulo,
+                              helperText:
+                                  _editando &&
+                                      (_saldos[area] ?? 0) !=
+                                          (area
+                                              ? _lojaAnterior
+                                              : _estoqueAnterior)
+                                  ? _resumoAjuste(area, _saldos[area] ?? 0)
+                                  : null,
+                              helperMaxLines: 3,
+                            ),
+                            onChanged: (_) =>
+                                setState(_sincronizarDistribuicao),
+                            validator: _inteiro,
+                          ),
+                        ),
+                    TextFormField(
+                      controller: _minimo,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: apenasNumeros,
+                      decoration: const InputDecoration(
+                        labelText: 'Quantidade mínima',
+                      ),
+                      validator: _inteiro,
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: DropdownButtonFormField<String>(
+                            initialValue: _unidade.text,
+                            isExpanded: true,
+                            decoration: const InputDecoration(
+                              labelText: 'Embalagem',
+                            ),
+                            items: [
+                              const DropdownMenuItem(
+                                value: 'un',
+                                child: Text('Solto'),
+                              ),
+                              const DropdownMenuItem(
+                                value: 'cx',
+                                child: Text('Caixa'),
+                              ),
+                              const DropdownMenuItem(
+                                value: 'fardo',
+                                child: Text('Fardo'),
+                              ),
+                              if (!const {
+                                'un',
+                                'cx',
+                                'fardo',
+                              }.contains(_unidade.text))
+                                DropdownMenuItem(
+                                  value: _unidade.text,
+                                  child: Text(_unidade.text),
+                                ),
+                            ],
+                            onChanged: (unidade) {
+                              if (unidade != null)
+                                setState(() => _unidade.text = unidade);
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          flex: 2,
+                          child: TextFormField(
+                            controller: _local,
+                            textCapitalization: TextCapitalization.sentences,
+                            decoration: const InputDecoration(
+                              labelText: 'Local (opcional)',
+                              hintText: 'Prateleira 2',
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    TextFormField(
+                      controller: _caixa,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: 'Unidades por caixa (opcional)',
+                      ),
+                      validator: _validarFator,
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: _fardo,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: 'Unidades por fardo (opcional)',
+                      ),
+                      validator: _validarFator,
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                ),
+                secao(Icons.event_outlined, 'Localizações e validades', [
+                  if (_legadoAmbiguo) ...[
+                    for (final lote in widget.produto!.lotes.entries)
+                      if (lote.key != null)
+                        ListTile(
+                          title: Text(formatarData(lote.key!)),
+                          subtitle: Text(
+                            '${lote.value} unidades · área não identificada',
+                          ),
+                        ),
+                  ] else
+                    DistribuirProduto(
+                      distribuicao: _distribuicao,
+                      saldos: _saldos,
+                      atualizar: () => setState(() {}),
+                      mercadoCompartilhado: widget.confirmarMercado != null,
+                      validadeSugerida: _validadeSugerida,
+                      locaisMercado: widget.locaisMercado,
+                    ),
+                ]),
+                if (widget.confirmarMercado != null && !MercadoFirebase.spark)
+                  CheckboxListTile(
+                    title: const Text(
+                      'Compartilhar a identificação no catálogo global',
+                    ),
+                    value: _publicarCatalogo,
+                    onChanged: (valor) =>
+                        setState(() => _publicarCatalogo = valor ?? false),
+                  ),
+                if (widget.confirmarMercado == null)
+                  secao(Icons.local_shipping_outlined, 'Compras', [
+                    DropdownButtonFormField<String?>(
+                      value: _fornecedorId,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Fornecedor (opcional)',
+                      ),
+                      items: [
+                        const DropdownMenuItem<String?>(
+                          value: null,
+                          child: Text('Nenhum'),
+                        ),
+                        for (final f in estoque.fornecedores)
+                          DropdownMenuItem<String?>(
+                            value: f.id,
+                            child: Text(
+                              f.nome,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                      ],
+                      onChanged: (v) => setState(() => _fornecedorId = v),
+                    ),
+                  ]),
+              ],
+            ),
           ),
         ),
       ),

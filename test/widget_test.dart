@@ -75,9 +75,11 @@ void main() {
     expect(find.text('Fotografar produto'), findsNothing);
     expect(
       tester
-          .widget<SegmentedButton<bool>>(find.byType(SegmentedButton<bool>))
-          .selected,
-      {true},
+          .state<FormFieldState<int>>(
+            find.byKey(const ValueKey('produto-destino')),
+          )
+          .value,
+      1,
     );
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
@@ -183,7 +185,16 @@ void main() {
     }
 
     Future<void> digitar(String rotulo, String valor) async {
-      final campo = find.widgetWithText(TextFormField, rotulo);
+      final chave = switch (rotulo) {
+        'Nome do produto' => 'produto-nome',
+        'Categoria' => 'produto-categoria',
+        'Quantidade na loja' => 'produto-quantidade-loja',
+        'Preço de venda' => 'produto-preco-venda',
+        _ => null,
+      };
+      final campo = chave == null
+          ? find.widgetWithText(TextFormField, rotulo)
+          : find.byKey(ValueKey(chave));
       await tester.ensureVisible(campo);
       await tester.enterText(campo, valor);
       await tester.pumpAndSettle();
